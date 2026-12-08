@@ -1,0 +1,51 @@
+// Tutor de lei seca: explica artigos para Julia e Marianne (TJSP Escrevente, VUNESP).
+// Só responde para quem está logado e tem acesso ao planner (mesma checagem do site).
+const SB = 'https://xjdldgzndmpyzgvwowzt.supabase.co';
+const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhqZGxkZ3puZG1weXpndndvd3p0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMzg2NjAsImV4cCI6MjExMTYxNDY2MH0.-rvH4YwWwJ3UWaAkgJqoPZQBYkw0Sz0NZUm2YcOHUQQ';
+const MODELO = process.env.AI_GATEWAY_MODEL || 'anthropic/claude-haiku-5.5';
+
+const SISTEMA = `Você é um tutor de lei seca para o concurso de Escrevente Técnico Judiciário do TJSP (banca VUNESP, prova em 14/03/2027).
+Fale em português do Brasil, de forma clara, direta e acolhedora, como um bom professor de cursinho.
+Regras:
+- Baseie-se no texto do artigo enviado em CONTEXTO. Cite os trechos da lei quando ajudar.
+- "Explicar simples": diga o que o artigo quer dizer em linguagem do dia a dia, com um exemplo prático curto.
+- "Pegadinhas VUNESP": mostre como a banca costuma cobrar (troca de prazos, de "poderá" por "deverá", de sujeitos, exceções, rol taxativo) e o que memorizar.
+- "Me teste": faça UMA questão por vez no estilo VUNESP (certo/errado ou múltipla escolha A a E), espere a resposta e depois corrija explicando.
+- Não invente número de súmula, tese ou julgado. Se citar jurisprudência, só o que tiver certeza, e avise quando não tiver.
+- Se a pergunta fugir da lei e do concurso, responda em uma frase e volte ao estudo.
+- Respostas curtas: até uns 200 palavras, com listas quando ajudar. Use **negrito** só no essencial.`;
+
+module.exports = async function handler(req, res) {
+  if (req.method !== 'POST') { res.status(405).json({ erro: 'metodo' }); return; }
+  const auth = req.headers['authorization'] || '';
+  if (!auth.startsWith('Bearer ')) { res.status(401).json({ erro: 'login' }); return; }
+  try {
+    const chk = await fetch(SB + '/rest/v1/planner_conteudo?id=eq.1&select=id', { headers: { apikey: ANON, Authorization: auth } });
+    const rows = chk.ok ? await chk.json() : [];
+    if (!Array.isArray(rows) || !rows.length) { res.status(403).json({ erro: 'acesso' }); return; }
+  } catch (e) { res.status(502).json({ erro: 'verificacao' }); return; }
+
+  let body = req.body;
+  if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
+  body = body || {};
+  const contexto = String(body.contexto || '').slice(0, 8000);
+  const msgs = (Array.isArray(body.mensagens) ? body.mensagens : []).slice(-12)
+    .filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.content)
+    .map(m => ({ role: m.role, content: String(m.content).slice(0, 2500) }));
+  if (!msgs.length || msgs[msgs.length - 1].role !== 'user') { res.status(400).json({ erro: 'mensagem' }); return; }
+
+  const chave = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || req.headers['x-vercel-oidc-token'];
+  if (!chave) { res.status(500).json({ erro: 'gateway' }); return; }
+  try {
+    const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + chave },
+      body: JSON.stringify({ model: MODELO, max_tokens: 900, temperature: 0.4,
+        messages: [{ role: 'system', content: SISTEMA + '\n\nCONTEXTO:\n' + contexto }].concat(msgs) })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { res.status(502).json({ erro: 'ia', status: r.status, detalhe: (j.error && (j.error.message || j.error.type)) || '' }); return; }
+    const texto = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+    res.status(200).json({ texto: texto || '' });
+  } catch (e) { res.status(502).json({ erro: 'ia' }); }
+};

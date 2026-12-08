@@ -569,7 +569,7 @@
       var imp = I.indexOf(it.id) >= 0;
       html += '<p class="li ' + it.tipo + (imp ? ' imp' : '') + (onde === it.id ? ' onde' : '') + '" data-t="' + t.id + '" data-item="' + esc(it.id) + '">'
         + '<span class="lt">' + textoMarcado(it.txt, L[it.id], it.tipo === 'art') + '</span>'
-        + (it.tipo === 'art' ? '<span class="lacoes"><button class="la" data-imp="1" title="Marcar importante" aria-label="Marcar importante">' + (imp ? '★' : '☆') + '</button><button class="la" data-onde="1" title="Marcar onde parei" aria-label="Marcar onde parei">⚑</button></span>' : '') + '</p>';
+        + (it.tipo === 'art' ? '<span class="lacoes"><button class="la bot" data-bot="1" title="Tutor: explicar este artigo" aria-label="Tutor: explicar este artigo">?</button><button class="la" data-imp="1" title="Marcar importante" aria-label="Marcar importante">' + (imp ? '★' : '☆') + '</button><button class="la" data-onde="1" title="Marcar onde parei" aria-label="Marcar onde parei">⚑</button></span>' : '') + '</p>';
     });
     if(leiRevisao && html.indexOf('class="li') < 0) html += '<p class="s">Nada grifado ou marcado neste trecho ainda.</p>';
     return html;
@@ -618,7 +618,7 @@
     var resumo = meta && RESUMOS && RESUMOS[meta.id];
     var abas = '<div class="abas"><button class="aba' + (leiAba === 'lei' ? ' on' : '') + '" data-aba="lei">Leitura na íntegra</button>' + (resumo ? '<button class="aba' + (leiAba === 'resumo' ? ' on' : '') + '" data-aba="resumo">Resumo</button>' : '') + '</div>';
     var corpo = (leiAba === 'resumo' && resumo) ? '<div class="leitura resumo-txt">' + resumo + '</div>'
-      : '<div class="leitura">' + trs.map(function(t){ return '<div class="ltrecho"><span>' + esc(t.titulo) + '</span><a class="els" href="https://app.estudoleiseca.com.br/student/law/' + t.id + '" target="_blank" rel="noopener">Ver comentários no Estudo Lei Seca ↗</a></div>' + renderTrecho(t, S); }).join('') + '</div>';
+      : '<div class="leitura">' + trs.map(function(t){ return (trs.length > 1 || r === 'lei' ? '<div class="ltrecho">' + esc(t.titulo) + '</div>' : '') + renderTrecho(t, S); }).join('') + '</div>';
     var prox = '';
     if(meta){ var achou = false, nx = null; PLANO.forEach(function(d){ d.metas.forEach(function(m){ if(achou && !nx && m.mat === meta.mat && LEIMETAS[m.id] && m.assunto.indexOf('reforço') < 0) nx = m; if(m.id === meta.id) achou = true; }); }); if(nx) prox = '<a class="btn" href="#/lei/' + nx.id + '">Próximo trecho →</a>'; }
     else { var lst = LEIS._lista, i0 = trs[0].ordem; if(lst[i0 + 1]) prox = '<a class="btn" href="#/leis/' + lst[i0 + 1].id + '">Próximo trecho →</a>'; }
@@ -677,6 +677,48 @@
     salvaPref(); render(); window.scrollTo(0, y);
   });
   function mostrarDica(txt){ var d = document.createElement('div'); d.className = 'dica-t'; d.textContent = txt; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 2200); }
+
+  // ---------- Tutor (chat sobre o artigo) ----------
+  var tutor = { ctx:'', titulo:'', msgs:[], ocupado:false };
+  function mdSimples(t){
+    return esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>')
+      .replace(/^\s*[-•]\s+(.+)$/gm, '<span class="tli">$1</span>').replace(/\n/g, '<br>').replace(/<\/span><br>/g, '</span>');
+  }
+  function abrirTutor(ctx, titulo){
+    tutor.ctx = ctx; tutor.titulo = titulo; tutor.msgs = [];
+    var p = $('tutor'); if(!p){ p = document.createElement('div'); p.id = 'tutor'; document.body.appendChild(p); }
+    p.className = 'tutor on';
+    p.innerHTML = '<div class="tt-h"><div><b>Tutor</b><div class="s">' + esc(titulo) + '</div></div><button class="tb" data-tt="fechar" aria-label="Fechar">✕</button></div>'
+      + '<div class="tt-m" id="ttM"><div class="tt-b bot">Oi! Escolha uma opção ou pergunte o que quiser sobre este artigo.</div></div>'
+      + '<div class="tt-chips"><button class="chip" data-tt="Explique este artigo de forma simples, com um exemplo.">Explicar simples</button><button class="chip" data-tt="Quais são as pegadinhas da VUNESP neste artigo e o que devo memorizar?">Pegadinhas VUNESP</button><button class="chip" data-tt="Me teste: faça uma questão estilo VUNESP sobre este artigo.">Me teste</button></div>'
+      + '<form class="tt-f" id="ttF"><input id="ttI" placeholder="Pergunte sobre o artigo…" autocomplete="off"><button class="btn primary sm" type="submit">Enviar</button></form>';
+    $('ttF').onsubmit = function(ev){ ev.preventDefault(); var v = $('ttI').value.trim(); if(v){ $('ttI').value = ''; perguntar(v); } };
+  }
+  function addMsg(cls, html){ var m = $('ttM'); m.insertAdjacentHTML('beforeend', '<div class="tt-b ' + cls + '">' + html + '</div>'); m.scrollTop = m.scrollHeight; return m.lastElementChild; }
+  function perguntar(txt){
+    if(tutor.ocupado) return; tutor.ocupado = true;
+    tutor.msgs.push({ role:'user', content:txt }); addMsg('eu', esc(txt));
+    var esp = addMsg('bot carregando', 'Pensando…');
+    token().then(function(t){ return fetch('/api/tutor', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + t }, body: JSON.stringify({ contexto: tutor.ctx, mensagens: tutor.msgs }) }); })
+      .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw j; return j; }); })
+      .then(function(j){ tutor.msgs.push({ role:'assistant', content:j.texto }); esp.className = 'tt-b bot'; esp.innerHTML = mdSimples(j.texto || 'Sem resposta.'); })
+      .catch(function(e){ tutor.msgs.pop(); esp.className = 'tt-b bot erro'; esp.textContent = (e && e.erro === 'ia') ? 'O tutor está indisponível agora. Tente de novo em instantes.' : 'Não consegui responder. Confira a internet e tente de novo.'; })
+      .then(function(){ tutor.ocupado = false; var m = $('ttM'); if(m) m.scrollTop = m.scrollHeight; });
+  }
+  function contextoArtigo(p){
+    var tid = +p.getAttribute('data-t'), id = p.getAttribute('data-item'), t = LEIS && LEIS[tid]; if(!t) return null;
+    var i = t.itens.findIndex(function(x){ return x.id === id; }), linhas = [], cab = [];
+    for(var k = i - 1; k >= 0 && cab.length < 3; k--){ if(t.itens[k].tipo === 'cab') cab.unshift(t.itens[k].txt); else if(cab.length) break; }
+    for(var j = i; j < t.itens.length; j++){ var x = t.itens[j]; if(j > i && (x.tipo === 'art' || x.tipo === 'cab')) break; linhas.push(x.txt); }
+    return { ctx: 'Lei/trecho: ' + t.titulo + (cab.length ? '\nLocalização: ' + cab.join(' > ') : '') + '\n\n' + linhas.join('\n'), titulo: (t.itens[i].art ? 'Art. ' + t.itens[i].art + ' · ' : '') + t.titulo };
+  }
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('[data-bot],[data-tt]'); if(!b) return;
+    if(b.hasAttribute('data-bot')){ var c = contextoArtigo(b.closest('.li')); if(c) abrirTutor(c.ctx, c.titulo); return; }
+    var a = b.getAttribute('data-tt');
+    if(a === 'fechar'){ $('tutor').className = 'tutor'; return; }
+    perguntar(a);
+  });
 
   // salvar a partir das páginas novas (mesmo formato do planner)
   function salvar(S){
