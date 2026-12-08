@@ -142,7 +142,7 @@
   function infoRota(r){ return ROTAS.concat(OCULTAS).filter(function(z){ return z[0] === r; })[0]; }
   var NAV_CEL = ['hoje','cronograma','desempenho','materiais'];
   var PROVA = new Date(2027, 2, 14);
-  var PLANO = null, CAD = null, cronFrame = null;
+  var ultimaRota = null, PLANO = null, CAD = null, cronFrame = null;
 
   function lerS(){ try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } }
   function isoHoje(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
@@ -173,12 +173,16 @@
       a.classList.toggle('on', on);
     });
     if(cronFrame) cronFrame.classList.toggle('hide', r !== 'estudo');
+    var antes = Array.prototype.map.call(v.querySelectorAll('details[open][id]'), function(e){ return e.id; });
     Array.prototype.forEach.call(v.children, function(c){ if(c !== cronFrame && c.id !== 'cronH') c.remove(); });
     var ch = $('cronH'); if(ch) ch.classList.toggle('hide', r !== 'estudo');
     if(r === 'estudo') return paginaEstudo(v);
+    var abertos = r === ultimaRota ? antes : null;
     var html = (PAGINAS[r] || paginaEmBreve)(r);
     v.insertAdjacentHTML('beforeend', '<section>' + html + '</section>');
-    window.scrollTo(0, 0);
+    if(abertos) abertos.forEach(function(id){ var e = document.getElementById(id); if(e) e.open = true; });
+    else window.scrollTo(0, 0);
+    ultimaRota = r;
   }
 
   function diaAtual(){
@@ -217,7 +221,7 @@
       var a = +st.a || 0, e = +st.e || 0, b = +st.b || 0, t = a + e + b;
       var info = esc(m.materia) + (t ? ' · ' + Math.round(a * 100 / t) + '% em ' + t + ' questões' : '') + (m.nivel === 'Alta' ? ' · <span class="alta">cai muito</span>' : '');
       var tec = links.map(function(l, i){ return '<a class="btn sm' + (i ? '' : ' primary') + '" href="' + esc(map[l.url] || l.url) + '" target="_blank" rel="noopener">' + (links.length > 1 ? esc(l.nome.replace(/^\d+ - /, '').replace(/\(VUNESP\) - /, '')) : 'Resolver no TEC') + '</a>'; }).join('');
-      return '<details class="mrow' + (st.done ? ' done' : '') + '"><summary>'
+      return '<details class="mrow' + (st.done ? ' done' : '') + '" id="mr_' + m.id + '"><summary>'
         + '<label class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-k="m" data-id="' + m.id + '" data-f="done"' + (st.done ? ' checked' : '') + ' aria-label="Meta concluída"></label>'
         + '<div class="main"><div class="t">' + esc(m.assunto) + '</div><div class="s">' + info + '</div></div><span class="seta" aria-hidden="true"></span></summary>'
         + '<div class="mbody"><div class="acoes">' + tec + '<a class="btn sm" href="#/estudo/' + d.n + '">Resumo e anotações</a></div>'
@@ -393,12 +397,85 @@
     }).join('');
   }
 
+  // ---------- gráfico de linha simples (um valor por item) ----------
+  function linhaSimples(pts, max, ref, refTxt){
+    if(!pts.length) return vazio();
+    var W = 600, H = 160, n = pts.length;
+    var xs = function(i){ return n > 1 ? 20 + i * (W - 40) / (n - 1) : W / 2; }, ys = function(v){ return H - 10 - v / max * (H - 20); };
+    var d = pts.map(function(p, i){ return (i ? 'L' : 'M') + xs(i).toFixed(1) + ' ' + ys(p[1]).toFixed(1); }).join(' ');
+    return '<div class="lin"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">'
+      + '<line x1="0" x2="' + W + '" y1="' + ys(ref) + '" y2="' + ys(ref) + '" stroke="#94a3b8" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>'
+      + '<path d="' + d + '" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>'
+      + pts.map(function(p, i){ return '<span class="pt" style="left:' + (xs(i) / W * 100).toFixed(2) + '%;top:' + (ys(p[1]) / H * 100).toFixed(2) + '%" title="' + p[0] + ': ' + fmt1(p[1]) + '"></span>'; }).join('')
+      + '<span class="lin-ref s" style="top:calc(' + (ys(ref) / H * 100).toFixed(1) + '% - 18px)">' + refTxt + '</span></div>'
+      + '<div class="lin-x">' + pts.map(function(p){ return '<span>' + p[0] + '</span>'; }).join('') + '</div>';
+  }
+  function num(v){ var x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(x) ? 0 : x; }
+  function temV(v){ return v !== undefined && v !== null && v !== ''; }
+
+  // ---------- Redações ----------
+  function paginaRedacoes(r){
+    var S = lerS(), R = S.r || {}, h = isoHoje();
+    var lista = PLANO.filter(function(d){ return d.redacao; });
+    var feitas = lista.filter(function(d){ return (R[d.redacao.id] || {}).feito; }).length;
+    var notas = lista.filter(function(d){ return temV((R[d.redacao.id] || {}).nota); }).map(function(d){ return [dataBR(d.data), num(R[d.redacao.id].nota)]; });
+    var media = notas.length ? notas.reduce(function(a, p){ return a + p[1]; }, 0) / notas.length : null;
+    var rows = lista.map(function(d){
+      var x = d.redacao, st = R[x.id] || {}, nt = temV(st.nota) ? num(st.nota) : null;
+      var tag = nt == null ? '' : '<span class="tag' + (nt < 24 ? ' warn' : ' ok') + ' num">' + fmt1(nt) + '/40</span>';
+      return '<details class="mrow' + (st.feito ? ' done' : '') + '" id="rd_' + x.id + '"><summary>'
+        + '<label class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-k="r" data-id="' + x.id + '" data-f="feito"' + (st.feito ? ' checked' : '') + ' aria-label="Redação feita"></label>'
+        + '<div class="main"><div class="t">' + esc(x.tema) + '</div><div class="s">' + dataBR(d.data) + ' · ' + esc(x.tarefa) + (d.data === h ? ' · <span class="alta">hoje</span>' : '') + '</div></div>' + tag + '<span class="seta" aria-hidden="true"></span></summary>'
+        + '<div class="mbody"><div class="campos c1">' + campo('r', x.id, 'nota', 'Nota estimada (0 a 40)', st.nota, 'max="40" step="0.5" inputmode="decimal"') + '</div>'
+        + '<label class="f obs"><span>Observações</span><textarea data-k="r" data-id="' + x.id + '" data-f="obs" rows="3">' + esc(st.obs || '') + '</textarea></label></div></details>';
+    }).join('');
+    return cabecalho(r)
+      + '<div class="grid g3"><div class="card stat"><div class="lbl">Feitas</div><div class="val num">' + feitas + '<small class="s"> / ' + lista.length + '</small></div></div>'
+      + '<div class="card stat"><div class="lbl">Média</div><div class="val num">' + (media == null ? '–' : fmt1(media)) + '</div><div class="sub">de 40 pontos</div></div>'
+      + '<div class="card stat"><div class="lbl">Mínimo</div><div class="val num">24</div><div class="sub">para não ser eliminada</div></div></div>'
+      + '<div class="card sec"><h2>Notas</h2>' + linhaSimples(notas, 40, 24, 'mínimo 24') + '</div>'
+      + '<div class="card sec"><h2>Todas as redações</h2><div class="mlist">' + rows + '</div></div>';
+  }
+
+  // ---------- Simulados ----------
+  function avaliarSim(st, parcial){
+    if(!temV(st.p) && !temV(st.dir) && !temV(st.g)) return null;
+    var P = num(st.p), D = num(st.dir), G = num(st.g), alertas = [], nota = null;
+    if(temV(st.p) && P < 8) alertas.push('Bloco I abaixo de 8');
+    if(temV(st.dir) && D < 15) alertas.push('Bloco II abaixo de 15');
+    if(parcial) nota = (P + D) / 46 * 10;
+    else if(temV(st.g)){ nota = (P + D + G) / 70 * 10; if(nota < 5) alertas.push('nota abaixo de 5'); }
+    if(temV(st.red) && num(st.red) < 24) alertas.push('redação abaixo de 24');
+    return { nota:nota, alertas:alertas };
+  }
+  function paginaSimulados(r){
+    var S = lerS(), SS = S.s || {}, h = isoHoje();
+    var lista = PLANO.filter(function(d){ return d.simulado; });
+    var pts = [], rows = lista.map(function(d, i){
+      var x = d.simulado, st = SS[x.id] || {}, parcial = d.semana <= 4, ev = avaliarSim(st, parcial);
+      if(ev && ev.nota != null) pts.push([dataBR(d.data), ev.nota]);
+      var res = !ev ? '<span class="s">Não lançado</span>' : (ev.nota != null ? '<span class="tag num' + (ev.alertas.length ? ' warn' : ' ok') + '">' + ev.nota.toFixed(2).replace('.', ',') + '</span>' : '');
+      return '<details class="mrow" id="sm_' + x.id + '"><summary><div class="dt"><b class="num">' + (i + 1) + '</b><span>' + (parcial ? 'parcial' : 'completo') + '</span></div>'
+        + '<div class="main"><div class="t">' + esc(x.tipo) + '</div><div class="s">' + dataBR(d.data) + (d.data === h ? ' · <span class="alta">hoje</span>' : '') + (ev && ev.alertas.length ? ' · <span class="alta">' + ev.alertas.join(' · ') + '</span>' : (ev ? ' · dentro dos cortes' : '')) + '</div></div>' + res + '<span class="seta" aria-hidden="true"></span></summary>'
+        + '<div class="mbody"><div class="campos c4">' + campo('s', x.id, 'p', 'Bloco I (de 16)', st.p, 'max="16"') + campo('s', x.id, 'dir', 'Bloco II (de 30)', st.dir, 'max="30"')
+        + (parcial ? '' : campo('s', x.id, 'g', 'Bloco III (de 24)', st.g, 'max="24"')) + campo('s', x.id, 'red', 'Redação (de 40)', st.red, 'max="40" step="0.5" inputmode="decimal"') + '</div>'
+        + '<div class="s" style="margin-top:10px">Faça um simulado VUNESP do TEC ou uma prova anterior (2018, 2021 ou 2025).</div></div></details>';
+    }).join('');
+    return cabecalho(r)
+      + '<div class="card"><h2>Nota por simulado</h2>' + linhaSimples(pts, 10, 5, 'corte 5') + '<div class="s" style="margin-top:8px">Cortes: Bloco I com pelo menos 8, Bloco II com pelo menos 15, nota final 5 e redação 24. Nos parciais a nota considera só os Blocos I e II.</div></div>'
+      + '<div class="card sec"><h2>Todos os simulados</h2><div class="mlist">' + rows + '</div></div>';
+  }
+
   // salvar a partir das páginas novas (mesmo formato do planner)
   function salvar(S){
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
     window.__nuvem(S);
     if(cronFrame){ cronFrame.remove(); cronFrame = null; var ch = $('cronH'); if(ch) ch.remove(); }
   }
+  document.addEventListener('change', function(ev){
+    var el = ev.target; if(!el.closest || !el.closest('#view section') || el.type === 'checkbox' || !el.dataset.k) return;
+    var y = window.scrollY; render(); window.scrollTo(0, y);
+  });
   document.addEventListener('input', function(ev){
     var el = ev.target; if(!el.closest || !el.closest('#view section')) return;
     var k = el.dataset.k; if(!k) return;
@@ -444,7 +521,7 @@
     return cabecalho(r) + '<div class="card empty">' + ic('relogio') + '<div class="t">Esta página chega na próxima etapa</div><div>Enquanto isso, os resultados continuam no Cronograma.</div>'
       + '<div style="margin-top:16px"><a class="btn" href="#/cronograma">Abrir o Cronograma</a></div></div>';
   }
-  var PAGINAS = { hoje: paginaHoje, cronograma: paginaCronograma, revisoes: paginaRevisoes, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
+  var PAGINAS = { redacoes: paginaRedacoes, simulados: paginaSimulados, hoje: paginaHoje, cronograma: paginaCronograma, revisoes: paginaRevisoes, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
 
   // Cronograma: o planner atual dentro da nova estrutura, até ser reconstruído
   function paginaEstudo(v){

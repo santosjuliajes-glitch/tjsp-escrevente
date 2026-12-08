@@ -230,3 +230,12 @@ main{margin-left:var(--side);padding:32px 40px 48px;max-width:calc(1120px + var(
 .voltar{display:inline-block;margin-bottom:12px;color:var(--muted);text-decoration:none;font-weight:500}
 @media (max-width:860px){.dias{padding:2px 14px}.dbody{padding-left:0}.dt{width:36px}}
 .dia .main{flex:1;min-width:0}
+.campos.c1{grid-template-columns:200px}
+.campos.c4{grid-template-columns:repeat(4,1fr);max-width:560px}
+.obs{display:block;margin-top:12px;max-width:560px}
+textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:14px/1.5 inherit;font-family:inherit;color:var(--text);resize:vertical}
+textarea:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-50)}
+.val small{font-size:14px;font-weight:400}
+.mrow .tag{flex:none}
+.mrow .dt{width:52px}
+@media (max-width:860px){.campos.c4{grid-template-columns:repeat(2,1fr)}.campos.c1{grid-template-columns:1fr 1fr}}
