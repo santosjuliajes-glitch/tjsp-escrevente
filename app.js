@@ -44,7 +44,7 @@
       var h = { 'apikey':ANON, 'Authorization':'Bearer ' + t, 'Content-Type':'application/json' };
       if(opts.prefer) h['Prefer'] = opts.prefer;
       return fetch(SB + '/rest/v1/' + path, { method: opts.method||'GET', headers:h, body: opts.body, keepalive: !!opts.keepalive });
-    }).then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error(r.status + ' ' + t); }); return r.status===204 ? null : r.json(); });
+    }).then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error(r.status + ' ' + t); }); return r.text().then(function(t){ return t ? JSON.parse(t) : null; }); });
   }
 
   function gunzipB64(b64){
