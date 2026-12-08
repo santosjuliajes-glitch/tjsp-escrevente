@@ -4,7 +4,7 @@ const SB = 'https://xjdldgzndmpyzgvwowzt.supabase.co';
 const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhqZGxkZ3puZG1weXpndndvd3p0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMzg2NjAsImV4cCI6MjExMTYxNDY2MH0.-rvH4YwWwJ3UWaAkgJqoPZQBYkw0Sz0NZUm2YcOHUQQ';
 const MODELO = process.env.AI_GATEWAY_MODEL || 'anthropic/claude-haiku-5.5';
 
-const SISTEMA = `Você é o tutor do site de estudos "Escrevente 2027", para o concurso de Escrevente Técnico Judiciário do TJSP (banca VUNESP, prova em 14/03/2027). As alunas são Julia e Marianne.
+const SISTEMA = `Você é o tutor do site de estudos "Escrevente 2027", para o concurso de Escrevente Técnico Judiciário do TJSP (banca VUNESP, prova em 14/03/2027).
 Fale em português do Brasil, de forma clara, direta e acolhedora, como um bom professor de cursinho.
 Matérias do edital: Português, Direito Penal, Processo Penal, Processo Civil, Constitucional, Administrativo (Estatuto dos Servidores de SP e Improbidade), Normas do TJSP (NSCGJ, Regimento Interno, resoluções), Matemática, Raciocínio Lógico, Informática e Atualidades.
 Regras:
@@ -30,6 +30,13 @@ module.exports = async function handler(req, res) {
     const rows = chk.ok ? await chk.json() : [];
     if (!Array.isArray(rows) || !rows.length) { res.status(403).json({ erro: 'acesso' }); return; }
   } catch (e) { res.status(502).json({ erro: 'verificacao' }); return; }
+  let nome = '';
+  try {
+    const u = await fetch(SB + '/auth/v1/user', { headers: { apikey: ANON, Authorization: auth } });
+    const uj = u.ok ? await u.json() : {};
+    const email = String(uj.email || '').toLowerCase();
+    nome = { 'santosjuliajes@gmail.com': 'Julia', 'mariannerodrigues7988@gmail.com': 'Marianne' }[email] || '';
+  } catch (e) {}
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
@@ -40,7 +47,7 @@ module.exports = async function handler(req, res) {
     .map(m => ({ role: m.role, content: String(m.content).slice(0, 2500) }));
   if (!msgs.length || msgs[msgs.length - 1].role !== 'user') { res.status(400).json({ erro: 'mensagem' }); return; }
 
-  const mensagens = [{ role: 'system', content: SISTEMA + '\n\nCONTEXTO:\n' + contexto }].concat(msgs);
+  const mensagens = [{ role: 'system', content: SISTEMA + (nome ? '\n\nVocê está falando com ' + nome + '. Use o nome dela só de vez em quando, sem exagero.' : '\n\nNão chame a aluna por nenhum nome.') + '\n\nCONTEXTO:\n' + contexto }].concat(msgs);
   const gem = process.env.GEMINI_API_KEY;
   let ultimo = '';
   if (gem) {
