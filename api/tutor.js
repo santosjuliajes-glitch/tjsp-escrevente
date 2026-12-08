@@ -34,18 +34,37 @@ module.exports = async function handler(req, res) {
     .map(m => ({ role: m.role, content: String(m.content).slice(0, 2500) }));
   if (!msgs.length || msgs[msgs.length - 1].role !== 'user') { res.status(400).json({ erro: 'mensagem' }); return; }
 
+  const mensagens = [{ role: 'system', content: SISTEMA + '\n\nCONTEXTO:\n' + contexto }].concat(msgs);
+  const gem = process.env.GEMINI_API_KEY;
+  let ultimo = '';
+  if (gem) {
+    const modelos = (process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []).concat(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash']);
+    for (const m of modelos) {
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + gem },
+          body: JSON.stringify({ model: m, max_tokens: 900, temperature: 0.4, messages: mensagens })
+        });
+        const j = await r.json().catch(() => ({}));
+        const jj = Array.isArray(j) ? j[0] : j;
+        if (r.ok) { const t = jj.choices && jj.choices[0] && jj.choices[0].message && jj.choices[0].message.content; res.status(200).json({ texto: t || '', modelo: m }); return; }
+        ultimo = r.status + ' ' + ((jj.error && (jj.error.message || jj.error.status)) || '');
+        if (r.status === 429) { res.status(429).json({ erro: 'limite', detalhe: ultimo }); return; }
+        if (r.status === 401 || r.status === 403) break;
+      } catch (e) { ultimo = 'rede'; }
+    }
+  }
   const chave = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || req.headers['x-vercel-oidc-token'];
-  if (!chave) { res.status(500).json({ erro: 'gateway' }); return; }
+  if (!chave) { res.status(502).json({ erro: 'ia', detalhe: ultimo }); return; }
   try {
     const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + chave },
-      body: JSON.stringify({ model: MODELO, max_tokens: 900, temperature: 0.4,
-        messages: [{ role: 'system', content: SISTEMA + '\n\nCONTEXTO:\n' + contexto }].concat(msgs) })
+      body: JSON.stringify({ model: MODELO, max_tokens: 900, temperature: 0.4, messages: mensagens })
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { res.status(502).json({ erro: 'ia', status: r.status, detalhe: (j.error && (j.error.message || j.error.type)) || '' }); return; }
+    if (!r.ok) { res.status(502).json({ erro: 'ia', status: r.status, detalhe: ultimo + ' | gateway: ' + ((j.error && (j.error.message || j.error.type)) || '') }); return; }
     const texto = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     res.status(200).json({ texto: texto || '' });
-  } catch (e) { res.status(502).json({ erro: 'ia' }); }
+  } catch (e) { res.status(502).json({ erro: 'ia', detalhe: ultimo }); }
 };

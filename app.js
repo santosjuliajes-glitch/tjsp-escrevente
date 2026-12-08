@@ -702,7 +702,7 @@
     token().then(function(t){ return fetch('/api/tutor', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + t }, body: JSON.stringify({ contexto: tutor.ctx, mensagens: tutor.msgs }) }); })
       .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw j; return j; }); })
       .then(function(j){ tutor.msgs.push({ role:'assistant', content:j.texto }); esp.className = 'tt-b bot'; esp.innerHTML = mdSimples(j.texto || 'Sem resposta.'); })
-      .catch(function(e){ tutor.msgs.pop(); esp.className = 'tt-b bot erro'; esp.textContent = (e && e.erro === 'ia') ? 'O tutor está indisponível agora. Tente de novo em instantes.' : 'Não consegui responder. Confira a internet e tente de novo.'; })
+      .catch(function(e){ tutor.msgs.pop(); esp.className = 'tt-b bot erro'; esp.textContent = (e && e.erro === 'limite') ? 'Limite grátis do tutor atingido por agora. Tente de novo daqui a pouco.' : (e && e.erro === 'ia') ? 'O tutor está indisponível agora. Tente de novo em instantes.' : 'Não consegui responder. Confira a internet e tente de novo.'; })
       .then(function(){ tutor.ocupado = false; var m = $('ttM'); if(m) m.scrollTop = m.scrollHeight; });
   }
   function contextoArtigo(p){
