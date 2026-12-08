@@ -1,0 +1,340 @@
+(function(){
+  var SB = 'https://xjdldgzndmpyzgvwowzt.supabase.co';
+  var ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhqZGxkZ3puZG1weXpndndvd3p0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMzg2NjAsImV4cCI6MjExMTYxNDY2MH0.-rvH4YwWwJ3UWaAkgJqoPZQBYkw0Sz0NZUm2YcOHUQQ';
+  var KEY = 'tjsp-escrevente-diario-v1';
+  var SKEY = 'tjsp-sessao-v1';
+  var TJ = window.__tj = {};
+
+  function $(id){ return document.getElementById(id); }
+  function mostrar(id){ ['carregando','telaLogin','telaPrimeiro'].forEach(function(t){ var e=$(t); if(e) e.classList.toggle('hide', t!==id); }); }
+  function msg(id, txt, cls){ var e=$(id); e.textContent = txt||''; e.className = 'msg ' + (cls||''); }
+
+  function lerSessao(){ try { return JSON.parse(localStorage.getItem(SKEY)); } catch(e){ return null; } }
+  function guardarSessao(s){
+    var sess = { access_token: s.access_token, refresh_token: s.refresh_token,
+      expires_at: s.expires_at || (Math.floor(Date.now()/1000) + (s.expires_in||3600)),
+      email: (s.user && s.user.email) || (TJ.sessao && TJ.sessao.email) || '',
+      uid: (s.user && s.user.id) || (TJ.sessao && TJ.sessao.uid) || '' };
+    TJ.sessao = sess;
+    try { localStorage.setItem(SKEY, JSON.stringify(sess)); } catch(e){}
+    return sess;
+  }
+
+  function auth(path, body){
+    return fetch(SB + '/auth/v1/' + path, { method:'POST', headers:{ 'apikey':ANON, 'Content-Type':'application/json' }, body: JSON.stringify(body) })
+      .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw j; return j; }); });
+  }
+
+  var renovando = null;
+  function token(){
+    var s = TJ.sessao;
+    if(!s) return Promise.reject(new Error('sem sessão'));
+    if(s.expires_at - 90 > Date.now()/1000) return Promise.resolve(s.access_token);
+    if(!renovando){
+      renovando = auth('token?grant_type=refresh_token', { refresh_token: s.refresh_token })
+        .then(function(j){ renovando = null; return guardarSessao(j).access_token; },
+              function(e){ renovando = null; throw e; });
+    }
+    return renovando;
+  }
+
+  function rest(path, opts){
+    opts = opts || {};
+    return token().then(function(t){
+      var h = { 'apikey':ANON, 'Authorization':'Bearer ' + t, 'Content-Type':'application/json' };
+      if(opts.prefer) h['Prefer'] = opts.prefer;
+      return fetch(SB + '/rest/v1/' + path, { method: opts.method||'GET', headers:h, body: opts.body, keepalive: !!opts.keepalive });
+    }).then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error(r.status + ' ' + t); }); return r.status===204 ? null : r.json(); });
+  }
+
+  function gunzipB64(b64){
+    var bin = atob(b64), u = new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i);
+    var ds = new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(ds).text();
+  }
+
+  // ---------- sincronização ----------
+  var pendente = null, timer = null, ultimoSync = null, enviando = false;
+  function status(txt, cor){
+    ['tjNuvem','tjNuvemM'].forEach(function(id){ var e = document.getElementById(id); if(e){ e.textContent = txt || ''; e.style.color = cor || ''; } });
+  }
+  function enviar(keepalive){
+    if(!pendente || enviando) return;
+    var dados = pendente; pendente = null; enviando = true;
+    var agora = new Date().toISOString();
+    status('Salvando…');
+    rest('progresso?on_conflict=user_id', { method:'POST', prefer:'resolution=merge-duplicates,return=minimal', keepalive: keepalive,
+      body: JSON.stringify({ user_id: TJ.sessao.uid, dados: dados, atualizado_em: agora }) })
+      .then(function(){ enviando = false; ultimoSync = agora; if(pendente){ status('Salvando…'); enviar(); } else { status('Salvo'); setTimeout(function(){ if(!pendente && !enviando) status(''); }, 2000); } })
+      .catch(function(){ enviando = false; if(!pendente) pendente = dados; status('Sem conexão — salvo neste aparelho', '#b91c1c'); clearTimeout(timer); timer = setTimeout(function(){ enviar(); }, 15000); });
+  }
+  window.__nuvem = function(S){
+    try { pendente = JSON.parse(JSON.stringify(S)); } catch(e){ return; }
+    status('Salvando…');
+    clearTimeout(timer); timer = setTimeout(function(){ enviar(); }, 1200);
+  };
+  window.addEventListener('pagehide', function(){ if(TJ.aberto){ clearTimeout(timer); enviar(true); } });
+  window.addEventListener('visibilitychange', function(){
+    if(!TJ.aberto) return;
+    if(document.visibilityState === 'hidden'){ clearTimeout(timer); enviar(true); return; }
+    // voltou para a aba: se outro aparelho salvou depois, recarrega com os dados novos
+    if(pendente || enviando) return;
+    rest('progresso?select=atualizado_em,dados').then(function(rows){
+      if(rows && rows[0] && ultimoSync && new Date(rows[0].atualizado_em) > new Date(ultimoSync)){
+        try { localStorage.setItem(KEY, JSON.stringify(rows[0].dados)); } catch(e){}
+        location.reload();
+      }
+    }).catch(function(){});
+  });
+
+  TJ.sair = function(){
+    if(pendente){ enviar(true); }
+    try { localStorage.removeItem(SKEY); localStorage.removeItem(KEY); } catch(e){}
+    var t = TJ.sessao && TJ.sessao.access_token;
+    var fim = function(){ location.reload(); };
+    if(t){ fetch(SB + '/auth/v1/logout', { method:'POST', headers:{ apikey:ANON, Authorization:'Bearer ' + t } }).then(fim, fim); } else fim();
+  };
+  TJ.trocarSenha = function(){
+    var p = document.getElementById('tjPainel'); p.style.display = p.style.display === 'block' ? 'none' : 'block';
+  };
+  TJ.salvarSenha = function(){
+    var a = document.getElementById('tjS1').value, b = document.getElementById('tjS2').value, m = document.getElementById('tjSM');
+    if(a.length < 8){ m.textContent = 'A senha precisa ter pelo menos 8 caracteres.'; return; }
+    if(a !== b){ m.textContent = 'As duas senhas não são iguais.'; return; }
+    m.textContent = 'Salvando…';
+    token().then(function(t){
+      return fetch(SB + '/auth/v1/user', { method:'PUT', headers:{ apikey:ANON, Authorization:'Bearer ' + t, 'Content-Type':'application/json' }, body: JSON.stringify({ password: a }) });
+    }).then(function(r){ return r.json().then(function(j){ if(!r.ok) throw j; }); })
+      .then(function(){ m.textContent = 'Senha alterada.'; document.getElementById('tjS1').value=''; document.getElementById('tjS2').value=''; })
+      .catch(function(e){ m.textContent = 'Não deu: ' + ((e && (e.msg || e.message || e.error_description)) || 'tente de novo'); });
+  };
+
+  // ---------- ícones (Lucide) ----------
+  var IC = {
+    hoje:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    cronograma:'<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+    desempenho:'<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+    revisoes:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    redacoes:'<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
+    simulados:'<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+    materiais:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+    conta:'<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    mais:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    check:'<path d="M20 6 9 17l-5-5"/>',
+    ext:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3"/>',
+    relogio:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'
+  };
+  function ic(n){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[n] + '</svg>'; }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  var ROTAS = [
+    ['hoje','Hoje','Metas do dia e andamento do plano'],
+    ['cronograma','Cronograma','Plano completo, dia a dia, até a prova'],
+    ['desempenho','Desempenho','Acertos por matéria e evolução'],
+    ['revisoes','Revisões','Revisões de 24 horas, 7, 15 e 30 dias'],
+    ['redacoes','Redações','Temas, entregas e notas'],
+    ['simulados','Simulados','Resultados e nota de corte'],
+    ['materiais','Materiais','Cadernos do TEC, resumos e edital'],
+    ['conta','Conta','Senha e acesso']
+  ];
+  var NAV_CEL = ['hoje','cronograma','desempenho','materiais'];
+  var PROVA = new Date(2027, 2, 14);
+  var PLANO = null, CAD = null, cronFrame = null;
+
+  function lerS(){ try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } }
+  function isoHoje(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+  function dataBR(iso){ var p = iso.split('-'); return p[2] + '/' + p[1]; }
+  var DOW = { seg:'Segunda', ter:'Terça', qua:'Quarta', qui:'Quinta', sex:'Sexta', sab:'Sábado', dom:'Domingo' };
+  function rotaAtual(){ var r = (location.hash.match(/^#\/([a-z]+)/) || [])[1]; return ROTAS.some(function(x){ return x[0] === r; }) ? r : 'hoje'; }
+
+  function navItem(r, cls){ var x = ROTAS.filter(function(z){ return z[0] === r; })[0]; return '<a class="' + cls + '" href="#/' + r + '" data-r="' + r + '">' + ic(r) + '<span>' + x[1] + '</span></a>'; }
+  function montarNav(){
+    $('navSide').innerHTML = ROTAS.map(function(r){ return navItem(r[0], 'nav-i'); }).join('');
+    $('navBottom').innerHTML = NAV_CEL.map(function(r){ return navItem(r, ''); }).join('') + '<a href="#" id="bMais" data-r="mais">' + ic('mais') + '<span>Mais</span></a>';
+    $('sheet').innerHTML = '<div class="grip"></div>' + ['revisoes','redacoes','simulados','conta'].map(function(r){ return navItem(r, 'nav-i'); }).join('');
+    $('bMais').onclick = function(ev){ ev.preventDefault(); abrirSheet(true); };
+    $('sheetBg').onclick = function(){ abrirSheet(false); };
+    $('sheet').onclick = function(ev){ if(ev.target.closest('a')) abrirSheet(false); };
+  }
+  function abrirSheet(on){ $('sheet').classList.toggle('hide', !on); $('sheetBg').classList.toggle('hide', !on); }
+
+  function cabecalho(r){ var x = ROTAS.filter(function(z){ return z[0] === r; })[0]; return '<div class="page-h"><h1>' + x[1] + '</h1><p>' + x[2] + '</p></div>'; }
+
+  function render(){
+    var r = rotaAtual(), v = $('view');
+    var x = ROTAS.filter(function(z){ return z[0] === r; })[0];
+    document.title = x[1] + ' · Escrevente 2027';
+    document.querySelectorAll('[data-r]').forEach(function(a){
+      var on = a.getAttribute('data-r') === r || (a.id === 'bMais' && NAV_CEL.indexOf(r) < 0);
+      a.classList.toggle('on', on);
+    });
+    if(cronFrame) cronFrame.classList.toggle('hide', r !== 'cronograma');
+    Array.prototype.forEach.call(v.children, function(c){ if(c !== cronFrame && c.id !== 'cronH') c.remove(); });
+    var ch = $('cronH'); if(ch) ch.classList.toggle('hide', r !== 'cronograma');
+    if(r === 'cronograma') return paginaCronograma(v);
+    var html = (PAGINAS[r] || paginaEmBreve)(r);
+    v.insertAdjacentHTML('beforeend', '<section>' + html + '</section>');
+    window.scrollTo(0, 0);
+  }
+
+  function diaAtual(){
+    var h = isoHoje();
+    for(var i = 0; i < PLANO.length; i++){ if(PLANO[i].data >= h) return PLANO[i]; }
+    return PLANO[PLANO.length - 1];
+  }
+  function primeiroLink(m){ var l = m.tec && (m.tec.links || [m.tec])[0]; if(!l) return ''; var map = (TJ.mapa && TJ.mapa.tecLinks) || {}; return map[l.url] || l.url; }
+
+  function paginaHoje(r){
+    var S = lerS(), M = S.m || {}, h = isoHoje(), d = diaAtual();
+    var total = 0, feitas = 0, atrasadas = 0;
+    PLANO.forEach(function(dia){ dia.metas.forEach(function(m){ total++; var ok = (M[m.id] || {}).done; if(ok) feitas++; else if(dia.data < h) atrasadas++; }); });
+    var pct = total ? Math.round(feitas * 100 / total) : 0;
+    var dias = Math.max(0, Math.ceil((PROVA - new Date(new Date().toDateString())) / 864e5));
+    var titulo = d.data === h ? 'Metas de hoje' : 'Próximo dia de estudo · ' + (DOW[d.dow] || '') + ', ' + dataBR(d.data);
+    var metas = d.metas.map(function(m){
+      var st = M[m.id] || {}, link = primeiroLink(m);
+      var res = (st.a || st.e || st.b) ? ' · ' + (st.a || 0) + ' acertos, ' + (st.e || 0) + ' erros' : '';
+      return '<div class="row"><span class="check' + (st.done ? ' on' : '') + '">' + (st.done ? ic('check') : '') + '</span>'
+        + '<div class="main"><div class="t">' + esc(m.assunto) + '</div><div class="s">' + esc(m.materia) + res + '</div></div>'
+        + (link ? '<a class="btn sm" href="' + esc(link) + '" target="_blank" rel="noopener">Resolver no TEC</a>' : '') + '</div>';
+    }).join('');
+    return cabecalho(r)
+      + '<div class="grid g3">'
+      + '<div class="card stat"><div class="lbl">Dias para a prova</div><div class="val">' + dias + '</div><div class="sub">14 de março de 2027 · VUNESP</div></div>'
+      + '<div class="card stat"><div class="lbl">Plano concluído</div><div class="val">' + pct + '%</div><div class="sub num">' + feitas + ' de ' + total + ' metas</div><div class="bar"><i style="width:' + pct + '%"></i></div></div>'
+      + '<div class="card stat"><div class="lbl">Metas pendentes</div><div class="val" style="color:' + (atrasadas ? 'var(--warn)' : 'inherit') + '">' + atrasadas + '</div><div class="sub">de dias anteriores</div></div>'
+      + '</div>'
+      + '<div class="card sec"><h2>' + titulo + '</h2><div class="list">' + metas + '</div>'
+      + '<div style="margin-top:16px"><a class="btn primary" href="#/cronograma">Lançar resultados no cronograma</a></div></div>';
+  }
+
+  function paginaMateriais(r){
+    var grupos = {};
+    CAD.forEach(function(c){ (grupos[c.materia] = grupos[c.materia] || []).push(c); });
+    var map = (TJ.mapa && TJ.mapa.tecLinks) || {};
+    var html = Object.keys(grupos).map(function(g){
+      return grupos[g].map(function(c){
+        return '<div class="row"><div class="main"><div class="t">' + esc(c.nome) + '</div><div class="s">' + esc(g) + '</div></div>'
+          + '<span class="tag num">' + c.q.toLocaleString('pt-BR') + ' questões</span>'
+          + '<a class="btn sm" href="' + esc(map[c.url] || c.url) + '" target="_blank" rel="noopener">Abrir ' + ic('ext').replace('<svg', '<svg width="14" height="14"') + '</a></div>';
+      }).join('');
+    }).join('');
+    return cabecalho(r) + '<div class="card"><h2>Cadernos completos no TEC</h2><div class="list">' + html + '</div></div>'
+      + '<div class="card sec"><h2>Resumos e podcasts</h2><p class="s" style="margin:0;color:var(--muted)">Ficam dentro de cada meta no Cronograma. Esta página vai reunir todos na próxima etapa.</p></div>';
+  }
+
+  function paginaConta(r){
+    var e = (TJ.sessao && TJ.sessao.email) || '';
+    return cabecalho(r)
+      + '<div class="card" style="max-width:480px"><h2>Acesso</h2><div class="s" style="color:var(--muted)">Conectada como</div><div class="t" style="font-weight:500">' + esc(e) + '</div>'
+      + '<div style="margin-top:16px"><button class="btn" onclick="__tj.sair()">Sair</button></div></div>'
+      + '<div class="card sec" style="max-width:480px"><h2>Trocar senha</h2>'
+      + '<label for="tjS1">Nova senha</label><input id="tjS1" type="password" autocomplete="new-password">'
+      + '<label for="tjS2">Repita a nova senha</label><input id="tjS2" type="password" autocomplete="new-password">'
+      + '<div class="hint">Mínimo de 8 caracteres.</div>'
+      + '<button class="btn primary" style="margin-top:16px" onclick="__tj.salvarSenha()">Salvar nova senha</button><div class="msg" id="tjSM"></div></div>';
+  }
+
+  function paginaEmBreve(r){
+    return cabecalho(r) + '<div class="card empty">' + ic('relogio') + '<div class="t">Esta página chega na próxima etapa</div><div>Enquanto isso, os resultados continuam no Cronograma.</div>'
+      + '<div style="margin-top:16px"><a class="btn" href="#/cronograma">Abrir o Cronograma</a></div></div>';
+  }
+  var PAGINAS = { hoje: paginaHoje, materiais: paginaMateriais, conta: paginaConta };
+
+  // Cronograma: o planner atual dentro da nova estrutura, até ser reconstruído
+  function paginaCronograma(v){
+    if(cronFrame) return;
+    v.insertAdjacentHTML('beforeend', '<div id="cronH">' + cabecalho('cronograma') + '</div>');
+    cronFrame = document.createElement('iframe');
+    cronFrame.className = 'frame'; cronFrame.title = 'Cronograma';
+    v.appendChild(cronFrame);
+    fetch('/planner.html', { cache:'no-cache' }).then(function(r){ return r.text(); }).then(function(html){
+      html = html.replace(/<head([^>]*)>/i, function(m){ return m + '<script>window.__tj=parent.__tj;window.__nuvem=parent.__nuvem;<\/script>'; });
+      cronFrame.onload = function(){ prepararFrame(cronFrame.contentWindow); };
+      cronFrame.srcdoc = html;
+    });
+  }
+  function prepararFrame(w){
+    var extNome = (TJ.mapa && TJ.mapa.ext) || 'ext-v1.js';
+    token().then(function(t){ return fetch(SB + '/storage/v1/object/authenticated/app/' + extNome, { headers:{ apikey:ANON, Authorization:'Bearer ' + t }, cache:'no-store' }); })
+      .then(function(r){ if(!r.ok) throw new Error('ext ' + r.status); return r.text(); })
+      .then(function(code){ new w.Function('TJ', 'token', 'SB', 'ANON', 'KEY', code)(TJ, token, SB, ANON, KEY); })
+      .catch(function(err){ try { console.error(err); } catch(_){} });
+    if(celular) w.document.addEventListener('click', tecMesmaAba, true);
+  }
+  var celular = /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+  // no celular, abrir o TEC na mesma aba (em aba nova o TEC dá 403 no celular)
+  function tecMesmaAba(ev){
+    var a = ev.target && ev.target.closest && ev.target.closest('a[href*="tecconcursos.com.br"]');
+    if(!a) return;
+    ev.preventDefault(); enviar(true); window.top.location.href = a.href;
+  }
+
+  function abrir(){
+    mostrar('carregando');
+    Promise.all([
+      rest('planner_conteudo?id=eq.1&select=id'),
+      rest('progresso?select=dados,atualizado_em'),
+      rest('planner_conteudo?id=eq.2&select=html').catch(function(){ return null; }),
+      fetch('/data/plano.json').then(function(r){ return r.json(); }),
+      fetch('/data/cadernos.json').then(function(r){ return r.json(); })
+    ]).then(function(res){
+      if(!res[0] || !res[0][0]) throw new Error('sem_acesso');
+      try { TJ.mapa = (res[2] && res[2][0]) ? JSON.parse(res[2][0].html) : null; } catch(e){ TJ.mapa = null; }
+      var prog = res[1];
+      if(prog && prog[0]){ localStorage.setItem(KEY, JSON.stringify(prog[0].dados)); ultimoSync = prog[0].atualizado_em; }
+      else { var local = localStorage.getItem(KEY); if(local){ try { window.__nuvem(JSON.parse(local)); } catch(e){} } }
+      PLANO = res[3]; CAD = res[4];
+      TJ.aberto = true;
+      ['carregando','telaLogin','telaPrimeiro'].forEach(function(t){ $(t).classList.add('hide'); });
+      $('app').classList.remove('hide');
+      $('who').textContent = (TJ.sessao && TJ.sessao.email) || '';
+      montarNav(); render();
+      window.addEventListener('hashchange', render);
+      if(celular) document.addEventListener('click', tecMesmaAba, true);
+    }).catch(function(e){
+      mostrar('telaLogin');
+      if(e && e.message === 'sem_acesso') msg('mLogin', 'Esta conta não tem acesso.', 'erro');
+      else msg('mLogin', 'Não foi possível carregar. Confira a internet e entre de novo.', 'erro');
+      try { localStorage.removeItem(SKEY); } catch(_){}
+    });
+  }
+
+  // ---------- login ----------
+  $('irPrimeiro').onclick = function(){ $('pEmail').value = $('lEmail').value; mostrar('telaPrimeiro'); };
+  $('voltarLogin').onclick = function(){ mostrar('telaLogin'); };
+  $('fLogin').onsubmit = function(ev){
+    ev.preventDefault();
+    $('bLogin').disabled = true; msg('mLogin', 'Entrando…');
+    auth('token?grant_type=password', { email: $('lEmail').value.trim().toLowerCase(), password: $('lSenha').value })
+      .then(function(j){ guardarSessao(j); abrir(); })
+      .catch(function(){ msg('mLogin', 'E-mail ou senha incorretos.', 'erro'); })
+      .then(function(){ $('bLogin').disabled = false; });
+  };
+
+  $('fPrimeiro').onsubmit = function(ev){
+    ev.preventDefault();
+    var email = $('pEmail').value.trim().toLowerCase(), s1 = $('pSenha').value, s2 = $('pSenha2').value;
+    if(s1 !== s2){ msg('mPrimeiro', 'As duas senhas não são iguais.', 'erro'); return; }
+    if(s1.length < 8){ msg('mPrimeiro', 'A senha precisa ter pelo menos 8 caracteres.', 'erro'); return; }
+    $('bPrimeiro').disabled = true; msg('mPrimeiro', 'Salvando…');
+    fetch(SB + '/rest/v1/rpc/definir_senha', { method:'POST', headers:{ apikey:ANON, Authorization:'Bearer ' + ANON, 'Content-Type':'application/json' },
+      body: JSON.stringify({ p_email: email, p_codigo: $('pCodigo').value, p_senha: s1 }) })
+      .then(function(r){ return r.json(); })
+      .then(function(res){
+        if(res === 'ok'){
+          msg('mPrimeiro', 'Senha criada! Entrando…', 'ok');
+          return auth('token?grant_type=password', { email: email, password: s1 }).then(function(j){ guardarSessao(j); abrir(); });
+        }
+        var t = { codigo_invalido:'Código ou e-mail incorreto (ou o código já foi usado).', bloqueado:'Muitas tentativas erradas. Peça um código novo.', senha_curta:'A senha precisa ter pelo menos 8 caracteres.' }[res] || 'Não deu certo, tente de novo.';
+        msg('mPrimeiro', t, 'erro');
+      })
+      .catch(function(){ msg('mPrimeiro', 'Sem conexão. Tente de novo.', 'erro'); })
+      .then(function(){ $('bPrimeiro').disabled = false; });
+  };
+
+  // ---------- início ----------
+  TJ.sessao = lerSessao();
+  if(TJ.sessao && TJ.sessao.refresh_token){ abrir(); } else { mostrar('telaLogin'); }
+})();

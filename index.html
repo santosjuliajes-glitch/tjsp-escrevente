@@ -2,274 +2,72 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Planner TJSP Escrevente 2026</title>
-<style>
-  *{box-sizing:border-box}
-  body{margin:0;min-height:100vh;background:#fafafa;color:#1f2937;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px}
-  .card{background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:28px 24px;width:100%;max-width:380px;box-shadow:0 8px 30px rgba(17,24,39,.06)}
-  h1{font-size:20px;margin:0 0 4px;color:#111827}
-  p.sub{margin:0 0 20px;font-size:14px;opacity:.8}
-  label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
-  input{width:100%;padding:11px 12px;border:1px solid #e5e7eb;border-radius:10px;font-size:16px;color:#1f2937;background:#fff}
-  input:focus{outline:2px solid #111827;border-color:#111827}
-  button{width:100%;margin-top:20px;padding:12px;border:0;border-radius:10px;background:#111827;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
-  button:disabled{opacity:.6;cursor:wait}
-  .link{background:none;color:#374151;margin-top:14px;padding:6px;font-weight:500;text-decoration:underline;font-size:14px}
-  .msg{margin-top:14px;font-size:14px;min-height:1em}
-  .erro{color:#b3261e}
-  .ok{color:#2e7d32}
-  .hide{display:none}
-  .dica{font-size:12px;opacity:.75;margin-top:6px}
-</style>
+<meta name="theme-color" content="#7a2e4d">
+<title>Escrevente 2027</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237a2e4d'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='700' font-size='15' fill='white' text-anchor='middle'%3EE27%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5/600.css">
+<link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<div class="card" id="carregando"><h1>Planner TJSP 2026</h1><p class="sub">Carregando…</p></div>
+<div id="carregando" class="auth"><div class="auth-card"><div class="logo">Escrevente <b>2027</b></div><div class="sk"></div><div class="sk short"></div></div></div>
 
-<div class="card hide" id="telaLogin">
-  <h1>Planner TJSP 2026</h1>
-  <p class="sub">Escrevente Técnico Judiciário · entre com sua conta</p>
-  <form id="fLogin" autocomplete="on">
-    <label for="lEmail">E-mail</label>
-    <input id="lEmail" type="email" autocomplete="username" required>
-    <label for="lSenha">Senha</label>
-    <input id="lSenha" type="password" autocomplete="current-password" required>
-    <button type="submit" id="bLogin">Entrar</button>
-  </form>
-  <div class="msg" id="mLogin"></div>
-  <button class="link" id="irPrimeiro" type="button">Primeiro acesso ou esqueci a senha</button>
+<div id="telaLogin" class="auth hide">
+  <div class="auth-card">
+    <div class="logo">Escrevente <b>2027</b></div>
+    <p class="auth-sub">TJSP · Escrevente Técnico Judiciário</p>
+    <form id="fLogin" autocomplete="on">
+      <label for="lEmail">E-mail</label>
+      <input id="lEmail" type="email" autocomplete="username" required>
+      <label for="lSenha">Senha</label>
+      <input id="lSenha" type="password" autocomplete="current-password" required>
+      <button type="submit" class="btn primary block" id="bLogin">Entrar</button>
+    </form>
+    <div class="msg" id="mLogin"></div>
+    <button class="btn link" id="irPrimeiro" type="button">Primeiro acesso ou esqueci a senha</button>
+  </div>
 </div>
 
-<div class="card hide" id="telaPrimeiro">
-  <h1>Criar senha</h1>
-  <p class="sub">Use o código de acesso que você recebeu. Ele vale uma vez só.</p>
-  <form id="fPrimeiro">
-    <label for="pEmail">E-mail</label>
-    <input id="pEmail" type="email" autocomplete="username" required>
-    <label for="pCodigo">Código de acesso</label>
-    <input id="pCodigo" type="text" autocomplete="one-time-code" placeholder="XXXX-XXXX" required style="text-transform:uppercase">
-    <label for="pSenha">Nova senha</label>
-    <input id="pSenha" type="password" autocomplete="new-password" minlength="8" required>
-    <div class="dica">Mínimo de 8 caracteres.</div>
-    <label for="pSenha2">Repita a senha</label>
-    <input id="pSenha2" type="password" autocomplete="new-password" minlength="8" required>
-    <button type="submit" id="bPrimeiro">Criar senha e entrar</button>
-  </form>
-  <div class="msg" id="mPrimeiro"></div>
-  <button class="link" id="voltarLogin" type="button">Voltar para o login</button>
+<div id="telaPrimeiro" class="auth hide">
+  <div class="auth-card">
+    <div class="logo">Escrevente <b>2027</b></div>
+    <p class="auth-sub">Crie sua senha com o código de acesso que você recebeu. O código vale uma vez.</p>
+    <form id="fPrimeiro">
+      <label for="pEmail">E-mail</label>
+      <input id="pEmail" type="email" autocomplete="username" required>
+      <label for="pCodigo">Código de acesso</label>
+      <input id="pCodigo" type="text" autocomplete="one-time-code" placeholder="XXXX-XXXX" required style="text-transform:uppercase">
+      <label for="pSenha">Nova senha</label>
+      <input id="pSenha" type="password" autocomplete="new-password" minlength="8" required>
+      <div class="hint">Mínimo de 8 caracteres.</div>
+      <label for="pSenha2">Repita a senha</label>
+      <input id="pSenha2" type="password" autocomplete="new-password" minlength="8" required>
+      <button type="submit" class="btn primary block" id="bPrimeiro">Criar senha e entrar</button>
+    </form>
+    <div class="msg" id="mPrimeiro"></div>
+    <button class="btn link" id="voltarLogin" type="button">Voltar para o login</button>
+  </div>
 </div>
 
-<script>
-(function(){
-  var SB = 'https://xjdldgzndmpyzgvwowzt.supabase.co';
-  var ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhqZGxkZ3puZG1weXpndndvd3p0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMzg2NjAsImV4cCI6MjExMTYxNDY2MH0.-rvH4YwWwJ3UWaAkgJqoPZQBYkw0Sz0NZUm2YcOHUQQ';
-  var KEY = 'tjsp-escrevente-diario-v1';
-  var SKEY = 'tjsp-sessao-v1';
-  var TJ = window.__tj = {};
-
-  function $(id){ return document.getElementById(id); }
-  function mostrar(id){ ['carregando','telaLogin','telaPrimeiro'].forEach(function(t){ var e=$(t); if(e) e.classList.toggle('hide', t!==id); }); }
-  function msg(id, txt, cls){ var e=$(id); e.textContent = txt||''; e.className = 'msg ' + (cls||''); }
-
-  function lerSessao(){ try { return JSON.parse(localStorage.getItem(SKEY)); } catch(e){ return null; } }
-  function guardarSessao(s){
-    var sess = { access_token: s.access_token, refresh_token: s.refresh_token,
-      expires_at: s.expires_at || (Math.floor(Date.now()/1000) + (s.expires_in||3600)),
-      email: (s.user && s.user.email) || (TJ.sessao && TJ.sessao.email) || '',
-      uid: (s.user && s.user.id) || (TJ.sessao && TJ.sessao.uid) || '' };
-    TJ.sessao = sess;
-    try { localStorage.setItem(SKEY, JSON.stringify(sess)); } catch(e){}
-    return sess;
-  }
-
-  function auth(path, body){
-    return fetch(SB + '/auth/v1/' + path, { method:'POST', headers:{ 'apikey':ANON, 'Content-Type':'application/json' }, body: JSON.stringify(body) })
-      .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw j; return j; }); });
-  }
-
-  var renovando = null;
-  function token(){
-    var s = TJ.sessao;
-    if(!s) return Promise.reject(new Error('sem sessão'));
-    if(s.expires_at - 90 > Date.now()/1000) return Promise.resolve(s.access_token);
-    if(!renovando){
-      renovando = auth('token?grant_type=refresh_token', { refresh_token: s.refresh_token })
-        .then(function(j){ renovando = null; return guardarSessao(j).access_token; },
-              function(e){ renovando = null; throw e; });
-    }
-    return renovando;
-  }
-
-  function rest(path, opts){
-    opts = opts || {};
-    return token().then(function(t){
-      var h = { 'apikey':ANON, 'Authorization':'Bearer ' + t, 'Content-Type':'application/json' };
-      if(opts.prefer) h['Prefer'] = opts.prefer;
-      return fetch(SB + '/rest/v1/' + path, { method: opts.method||'GET', headers:h, body: opts.body, keepalive: !!opts.keepalive });
-    }).then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error(r.status + ' ' + t); }); return r.status===204 ? null : r.json(); });
-  }
-
-  function gunzipB64(b64){
-    var bin = atob(b64), u = new Uint8Array(bin.length);
-    for(var i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i);
-    var ds = new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'));
-    return new Response(ds).text();
-  }
-
-  // ---------- sincronização ----------
-  var pendente = null, timer = null, ultimoSync = null, enviando = false;
-  function status(txt, cor){
-    var e = document.getElementById('tjNuvem');
-    if(e){ e.textContent = txt ? ' · ' + txt : ''; e.style.color = cor || ''; }
-  }
-  function enviar(keepalive){
-    if(!pendente || enviando) return;
-    var dados = pendente; pendente = null; enviando = true;
-    var agora = new Date().toISOString();
-    status('☁️ salvando…');
-    rest('progresso?on_conflict=user_id', { method:'POST', prefer:'resolution=merge-duplicates,return=minimal', keepalive: keepalive,
-      body: JSON.stringify({ user_id: TJ.sessao.uid, dados: dados, atualizado_em: agora }) })
-      .then(function(){ enviando = false; ultimoSync = agora; if(pendente){ status('☁️ salvando…'); enviar(); } else { status('☁️ salvo'); setTimeout(function(){ if(!pendente && !enviando) status(''); }, 2000); } })
-      .catch(function(){ enviando = false; if(!pendente) pendente = dados; status('⚠️ sem conexão — salvo neste aparelho, tento de novo', '#b3261e'); clearTimeout(timer); timer = setTimeout(function(){ enviar(); }, 15000); });
-  }
-  window.__nuvem = function(S){
-    try { pendente = JSON.parse(JSON.stringify(S)); } catch(e){ return; }
-    status('☁️ alterações não salvas…');
-    clearTimeout(timer); timer = setTimeout(function(){ enviar(); }, 1200);
-  };
-  window.addEventListener('pagehide', function(){ if(TJ.aberto){ clearTimeout(timer); enviar(true); } });
-  window.addEventListener('visibilitychange', function(){
-    if(!TJ.aberto) return;
-    if(document.visibilityState === 'hidden'){ clearTimeout(timer); enviar(true); return; }
-    // voltou para a aba: se outro aparelho salvou depois, recarrega com os dados novos
-    if(pendente || enviando) return;
-    rest('progresso?select=atualizado_em,dados').then(function(rows){
-      if(rows && rows[0] && ultimoSync && new Date(rows[0].atualizado_em) > new Date(ultimoSync)){
-        try { localStorage.setItem(KEY, JSON.stringify(rows[0].dados)); } catch(e){}
-        location.reload();
-      }
-    }).catch(function(){});
-  });
-
-  TJ.sair = function(){
-    if(pendente){ enviar(true); }
-    try { localStorage.removeItem(SKEY); localStorage.removeItem(KEY); } catch(e){}
-    var t = TJ.sessao && TJ.sessao.access_token;
-    var fim = function(){ location.reload(); };
-    if(t){ fetch(SB + '/auth/v1/logout', { method:'POST', headers:{ apikey:ANON, Authorization:'Bearer ' + t } }).then(fim, fim); } else fim();
-  };
-  TJ.trocarSenha = function(){
-    var p = document.getElementById('tjPainel'); p.style.display = p.style.display === 'block' ? 'none' : 'block';
-  };
-  TJ.salvarSenha = function(){
-    var a = document.getElementById('tjS1').value, b = document.getElementById('tjS2').value, m = document.getElementById('tjSM');
-    if(a.length < 8){ m.textContent = 'A senha precisa ter pelo menos 8 caracteres.'; return; }
-    if(a !== b){ m.textContent = 'As duas senhas não são iguais.'; return; }
-    m.textContent = 'Salvando…';
-    token().then(function(t){
-      return fetch(SB + '/auth/v1/user', { method:'PUT', headers:{ apikey:ANON, Authorization:'Bearer ' + t, 'Content-Type':'application/json' }, body: JSON.stringify({ password: a }) });
-    }).then(function(r){ return r.json().then(function(j){ if(!r.ok) throw j; }); })
-      .then(function(){ m.textContent = 'Senha trocada ✔'; document.getElementById('tjS1').value=''; document.getElementById('tjS2').value=''; })
-      .catch(function(e){ m.textContent = 'Não deu: ' + ((e && (e.msg || e.message || e.error_description)) || 'tente de novo'); });
-  };
-
-  function barra(email){
-    return '<div id="tjBarra" style="position:sticky;top:0;z-index:9999;background:#fff;color:#374151;border-bottom:1px solid #e5e7eb;font:13px system-ui;padding:7px 12px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between">'
-      + '<span>👤 ' + email.replace(/[<>&"]/g,'') + ' <span id="tjNuvem"></span></span>'
-      + '<span><a href="#" onclick="__tj.trocarSenha();return false" style="color:#374151">Trocar senha</a> &nbsp;·&nbsp; <a href="#" onclick="__tj.sair();return false" style="color:#374151">Sair</a></span>'
-      + '<div id="tjPainel" style="display:none;width:100%;padding:8px 0 4px">'
-      + '<input id="tjS1" type="password" placeholder="Nova senha (mín. 8)" autocomplete="new-password" style="padding:7px;border-radius:8px;border:1px solid #e5e7eb;margin:3px 6px 3px 0">'
-      + '<input id="tjS2" type="password" placeholder="Repita a nova senha" autocomplete="new-password" style="padding:7px;border-radius:8px;border:1px solid #e5e7eb;margin:3px 6px 3px 0">'
-      + '<button onclick="__tj.salvarSenha()" style="padding:7px 12px;border-radius:8px;border:0;background:#111827;color:#fff;font-weight:600;cursor:pointer">Salvar</button>'
-      + ' <span id="tjSM"></span></div></div>';
-  }
-
-  function abrir(){
-    mostrar('carregando');
-    Promise.all([ rest('planner_conteudo?id=eq.1&select=id'), rest('progresso?select=dados,atualizado_em'), rest('planner_conteudo?id=eq.2&select=html').catch(function(){ return null; }), fetch('/planner.html', { cache:'no-cache' }).then(function(r){ if(!r.ok) throw new Error('planner ' + r.status); return r.text(); }) ])
-      .then(function(res){
-        var cont = res[0], prog = res[1];
-        if(!cont || !cont[0]) throw new Error('sem_acesso');
-        try { TJ.mapa = (res[2] && res[2][0]) ? JSON.parse(res[2][0].html) : null; } catch(e){ TJ.mapa = null; }
-        if(prog && prog[0]){
-          localStorage.setItem(KEY, JSON.stringify(prog[0].dados));
-          ultimoSync = prog[0].atualizado_em;
-        } else {
-          var local = localStorage.getItem(KEY);
-          if(local){ try { window.__nuvem(JSON.parse(local)); } catch(e){} }
-        }
-        return res[3];
-      })
-      .then(function(html){
-        html = html.replace(/<body([^>]*)>/i, function(m){ return m + barra(TJ.sessao.email || ''); });
-        TJ.aberto = true;
-        document.open(); document.write(html); document.close();
-        if(pendente){ clearTimeout(timer); timer = setTimeout(function(){ enviar(); }, 1500); }
-
-        // ---------- extensões (arquivo privado no Storage) ----------
-        var extNome = (TJ.mapa && TJ.mapa.ext) || 'ext-v1.js';
-        token().then(function(t){ return fetch(SB + '/storage/v1/object/authenticated/app/' + extNome, { headers:{ apikey:ANON, Authorization:'Bearer ' + t }, cache:'no-store' }); })
-          .then(function(r){ if(!r.ok) throw new Error('ext ' + r.status); return r.text(); })
-          .then(function(code){ new Function('TJ', 'token', 'SB', 'ANON', 'KEY', code)(TJ, token, SB, ANON, KEY); })
-          .catch(function(err){ try { console.error(err); } catch(_){} });
-        // no celular, abrir o TEC na mesma aba (em aba nova o TEC dá 403 no celular)
-        if(/iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform))){
-          document.addEventListener('click', function(ev){
-            var a = ev.target && ev.target.closest && ev.target.closest('a[href*="tecconcursos.com.br"]');
-            if(!a) return;
-            ev.preventDefault();
-            enviar(true);
-            location.href = a.href;
-          }, true);
-        }
-      })
-      .catch(function(e){
-        mostrar('telaLogin');
-        if(e && e.message === 'sem_acesso') msg('mLogin', 'Esta conta não tem acesso ao planner.', 'erro');
-        else msg('mLogin', 'Não consegui carregar. Confira a internet e entre de novo.', 'erro');
-        try { localStorage.removeItem(SKEY); } catch(_){}
-      });
-  }
-
-  // ---------- telas ----------
-  $('irPrimeiro').onclick = function(){ $('pEmail').value = $('lEmail').value; mostrar('telaPrimeiro'); };
-  $('voltarLogin').onclick = function(){ mostrar('telaLogin'); };
-
-  $('fLogin').onsubmit = function(ev){
-    ev.preventDefault();
-    $('bLogin').disabled = true; msg('mLogin', 'Entrando…');
-    auth('token?grant_type=password', { email: $('lEmail').value.trim().toLowerCase(), password: $('lSenha').value })
-      .then(function(j){ guardarSessao(j); abrir(); })
-      .catch(function(){ msg('mLogin', 'E-mail ou senha incorretos.', 'erro'); })
-      .then(function(){ $('bLogin').disabled = false; });
-  };
-
-  $('fPrimeiro').onsubmit = function(ev){
-    ev.preventDefault();
-    var email = $('pEmail').value.trim().toLowerCase(), s1 = $('pSenha').value, s2 = $('pSenha2').value;
-    if(s1 !== s2){ msg('mPrimeiro', 'As duas senhas não são iguais.', 'erro'); return; }
-    if(s1.length < 8){ msg('mPrimeiro', 'A senha precisa ter pelo menos 8 caracteres.', 'erro'); return; }
-    $('bPrimeiro').disabled = true; msg('mPrimeiro', 'Salvando…');
-    fetch(SB + '/rest/v1/rpc/definir_senha', { method:'POST', headers:{ apikey:ANON, Authorization:'Bearer ' + ANON, 'Content-Type':'application/json' },
-      body: JSON.stringify({ p_email: email, p_codigo: $('pCodigo').value, p_senha: s1 }) })
-      .then(function(r){ return r.json(); })
-      .then(function(res){
-        if(res === 'ok'){
-          msg('mPrimeiro', 'Senha criada! Entrando…', 'ok');
-          return auth('token?grant_type=password', { email: email, password: s1 }).then(function(j){ guardarSessao(j); abrir(); });
-        }
-        var t = { codigo_invalido:'Código ou e-mail incorreto (ou o código já foi usado).', bloqueado:'Muitas tentativas erradas. Peça um código novo.', senha_curta:'A senha precisa ter pelo menos 8 caracteres.' }[res] || 'Não deu certo, tente de novo.';
-        msg('mPrimeiro', t, 'erro');
-      })
-      .catch(function(){ msg('mPrimeiro', 'Sem conexão. Tente de novo.', 'erro'); })
-      .then(function(){ $('bPrimeiro').disabled = false; });
-  };
-
-  // ---------- início ----------
-  TJ.sessao = lerSessao();
-  if(TJ.sessao && TJ.sessao.refresh_token){ abrir(); } else { mostrar('telaLogin'); }
-})();
-</script>
+<div id="app" class="hide">
+  <aside class="side">
+    <div class="logo">Escrevente <b>2027</b></div>
+    <nav id="navSide"></nav>
+    <div class="side-foot">
+      <div class="who" id="who"></div>
+      <div class="sync" id="tjNuvem"></div>
+      <button class="btn ghost sm" onclick="__tj.sair()">Sair</button>
+    </div>
+  </aside>
+  <header class="topbar"><div class="logo">Escrevente <b>2027</b></div><span class="sync" id="tjNuvemM"></span></header>
+  <main id="view"></main>
+  <nav class="bottom" id="navBottom"></nav>
+  <div class="sheet-bg hide" id="sheetBg"></div>
+  <div class="sheet hide" id="sheet"></div>
+</div>
+<script src="/app.js"></script>
 </body>
 </html>
