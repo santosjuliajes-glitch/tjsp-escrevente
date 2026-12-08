@@ -249,3 +249,8 @@ textarea:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(-
 .aud.on{border-color:var(--brand);background:var(--brand-50)}
 .player{width:100%}
 .player iframe{width:100%;max-width:560px;height:80px;border:0;border-radius:10px;display:block;margin-top:4px}
+.pods{padding:4px 20px}
+.pod-i{padding:16px 0;border-top:1px solid var(--line)}
+.pod-i:first-child{border-top:0}
+.pod-i .audios{margin-top:10px}
+@media (max-width:860px){.pods{padding:2px 14px}}

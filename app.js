@@ -118,6 +118,7 @@
     revisoes:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
     redacoes:'<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
     simulados:'<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+    podcasts:'<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
     materiais:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
     conta:'<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
     mais:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
@@ -135,6 +136,7 @@
     ['revisoes','Revisões','Revisões de 24 horas, 7, 15 e 30 dias'],
     ['redacoes','Redações','Temas, entregas e notas'],
     ['simulados','Simulados','Resultados e nota de corte'],
+    ['podcasts','Podcasts','Lei Corrida e Podcast de cada assunto'],
     ['materiais','Materiais','Cadernos do TEC, resumos e edital'],
     ['conta','Conta','Senha e acesso']
   ];
@@ -155,7 +157,7 @@
   function montarNav(){
     $('navSide').innerHTML = ROTAS.map(function(r){ return navItem(r[0], 'nav-i'); }).join('');
     $('navBottom').innerHTML = NAV_CEL.map(function(r){ return navItem(r, ''); }).join('') + '<a href="#" id="bMais" data-r="mais">' + ic('mais') + '<span>Mais</span></a>';
-    $('sheet').innerHTML = '<div class="grip"></div>' + ['revisoes','redacoes','simulados','conta'].map(function(r){ return navItem(r, 'nav-i'); }).join('');
+    $('sheet').innerHTML = '<div class="grip"></div>' + ['podcasts','revisoes','redacoes','simulados','conta'].map(function(r){ return navItem(r, 'nav-i'); }).join('');
     $('bMais').onclick = function(ev){ ev.preventDefault(); abrirSheet(true); };
     $('sheetBg').onclick = function(){ abrirSheet(false); };
     $('sheet').onclick = function(ev){ if(ev.target.closest('a')) abrirSheet(false); };
@@ -482,6 +484,43 @@
       + '<div class="card sec"><h2>Todos os simulados</h2><div class="mlist">' + rows + '</div></div>';
   }
 
+  // ---------- Podcasts ----------
+  var filtroPod = '';
+  function paginaPodcasts(r){
+    var pod = (TJ.mapa && TJ.mapa.pod) || {}, metaInfo = {}, ordemMat = ['DP','PP','PC','CO','AD','LI','AT'];
+    PLANO.forEach(function(d){ d.metas.forEach(function(m){ metaInfo[m.id] = { m:m, d:d }; }); });
+    var temas = {}, lista = [];
+    Object.keys(pod).forEach(function(mid){
+      var info = metaInfo[mid]; if(!info) return;
+      pod[mid].forEach(function(x){
+        var p = String(x[0]).split(' · '), tipo = p[0], tema = p.slice(1).join(' · ');
+        var t = temas[tema]; if(!t){ t = temas[tema] = { tema:tema, mat:info.m.mat, materia:nomeCurto(info.m), audios:[], metas:[], primeiro:info.d.n }; lista.push(t); }
+        if(!t.audios.some(function(a){ return a[1] === x[1]; })) t.audios.push(x);
+        if(t.metas.indexOf(mid) < 0) t.metas.push(mid);
+        t.primeiro = Math.min(t.primeiro, info.d.n);
+      });
+    });
+    if(!lista.length) return cabecalho(r) + '<div class="card empty"><div class="t">Nenhum áudio cadastrado</div></div>';
+    lista.sort(function(a, b){ return (ordemMat.indexOf(a.mat) - ordemMat.indexOf(b.mat)) || (a.primeiro - b.primeiro) || (a.tema < b.tema ? -1 : 1); });
+    var mats = []; lista.forEach(function(t){ if(mats.indexOf(t.materia) < 0) mats.push(t.materia); });
+    var chips = '<div class="chips">' + [''].concat(mats).map(function(c){ return '<button class="chip' + (filtroPod === c ? ' on' : '') + '" data-filtropod="' + esc(c) + '">' + (c || 'Todas') + '</button>'; }).join('') + '</div>';
+    var html = '', atual = null;
+    lista.forEach(function(t){
+      if(filtroPod && t.materia !== filtroPod) return;
+      if(t.materia !== atual){ if(atual !== null) html += '</div></section>'; atual = t.materia; html += '<section class="semana"><div class="sem-h"><h2>' + esc(atual) + '</h2></div><div class="card pods">'; }
+      t.audios.sort(function(a, b){ return a[0] < b[0] ? -1 : 1; });
+      html += '<div class="pod-i"><div class="t">' + esc(t.tema) + '</div><div class="s">' + t.metas.length + (t.metas.length === 1 ? ' meta' : ' metas') + ' · a partir de ' + dataBR(PLANO[t.primeiro - 1].data) + '</div>'
+        + '<div class="audios">' + t.audios.map(function(x){ var tipo = String(x[0]).split(' · ')[0];
+          return '<button type="button" class="aud" data-ouvir="' + esc(x[1]) + '"><span class="play"></span><span><b>' + esc(tipo) + '</b></span></button>'; }).join('') + '<div class="player"></div></div></div>';
+    });
+    if(atual !== null) html += '</div></section>';
+    return cabecalho(r) + chips + html;
+  }
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('[data-filtropod]'); if(!b) return;
+    filtroPod = b.getAttribute('data-filtropod'); var y = window.scrollY; render(); window.scrollTo(0, y);
+  });
+
   // salvar a partir das páginas novas (mesmo formato do planner)
   function salvar(S){
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
@@ -537,7 +576,7 @@
     return cabecalho(r) + '<div class="card empty">' + ic('relogio') + '<div class="t">Esta página chega na próxima etapa</div><div>Enquanto isso, os resultados continuam no Cronograma.</div>'
       + '<div style="margin-top:16px"><a class="btn" href="#/cronograma">Abrir o Cronograma</a></div></div>';
   }
-  var PAGINAS = { redacoes: paginaRedacoes, simulados: paginaSimulados, hoje: paginaHoje, cronograma: paginaCronograma, revisoes: paginaRevisoes, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
+  var PAGINAS = { podcasts: paginaPodcasts, redacoes: paginaRedacoes, simulados: paginaSimulados, hoje: paginaHoje, cronograma: paginaCronograma, revisoes: paginaRevisoes, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
 
   // Cronograma: o planner atual dentro da nova estrutura, até ser reconstruído
   function paginaEstudo(v){
