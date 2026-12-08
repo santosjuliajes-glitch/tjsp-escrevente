@@ -203,54 +203,132 @@
   function campo(k, id, f, rot, val, attrs){ return '<label class="f"><span>' + rot + '</span><input type="number" inputmode="numeric" min="0" ' + (attrs || '') + ' data-k="' + k + '" data-id="' + esc(id) + '" data-f="' + f + '" value="' + esc(val == null ? '' : val) + '"></label>'; }
   function pctTxt(st){ var a = +st.a || 0, e = +st.e || 0, b = +st.b || 0, t = a + e + b; return t ? Math.round(a * 100 / t) + '% de acertos em ' + t + ' questões' : 'Lance o resultado depois de resolver'; }
 
+  function anel(pct){
+    var r = 42, c = 2 * Math.PI * r, o = c * (1 - pct / 100);
+    return '<svg class="anel" viewBox="0 0 100 100" role="img" aria-label="' + pct + '% do plano concluído"><circle cx="50" cy="50" r="' + r + '" fill="none" stroke="var(--line)" stroke-width="8"/>'
+      + '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="var(--brand)" stroke-width="8" stroke-linecap="round" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + o.toFixed(1) + '" transform="rotate(-90 50 50)"/>'
+      + '<text x="50" y="50" text-anchor="middle" dominant-baseline="central" font-size="22" font-weight="600" fill="var(--text)">' + pct + '%</text></svg>';
+  }
+
   function paginaHoje(r){
     var S = lerS(), M = S.m || {}, h = isoHoje(), d = diaAtual();
-    var total = 0, feitas = 0, pend = [];
-    PLANO.forEach(function(dia){ dia.metas.forEach(function(m){ total++; var ok = (M[m.id] || {}).done; if(ok) feitas++; else if(dia.data < h) pend.push([dia, m]); }); });
+    var total = 0, feitas = 0, pend = 0;
+    PLANO.forEach(function(dia){ dia.metas.forEach(function(m){ total++; if((M[m.id] || {}).done) feitas++; else if(dia.data < h) pend++; }); });
     var pct = total ? Math.round(feitas * 100 / total) : 0;
     var dias = Math.max(0, Math.ceil((PROVA - new Date(new Date().toDateString())) / 864e5));
-    var ehHoje = d.data === h;
     var map = (TJ.mapa && TJ.mapa.tecLinks) || {};
-    var metas = d.metas.map(function(m){
-      var st = M[m.id] || {};
-      var links = m.tec ? (m.tec.links || [m.tec]) : [];
-      var bts = links.map(function(l, i){ return '<a class="btn ' + (i ? '' : 'primary') + '" href="' + esc(map[l.url] || l.url) + '" target="_blank" rel="noopener">' + (links.length > 1 ? 'TEC · ' + esc(l.nome.replace(/^\d+ - /, '').replace(/\(VUNESP\) - /, '')) : 'Resolver no TEC') + '</a>'; }).join('');
-      return '<article class="meta' + (st.done ? ' done' : '') + '">'
-        + '<div class="meta-h"><span class="tag brand">' + esc(m.materia) + '</span>' + (m.nivel === 'Alta' ? '<span class="tag warn">Cai muito</span>' : '') + '</div>'
-        + '<h3>' + esc(m.assunto) + '</h3>'
-        + '<div class="acoes">' + bts + '<a class="btn" href="#/cronograma/' + d.n + '">Resumo e podcast</a></div>'
-        + '<div class="campos">' + campo('m', m.id, 'a', 'Acertos', st.a) + campo('m', m.id, 'e', 'Erros', st.e) + campo('m', m.id, 'b', 'Em branco', st.b) + '</div>'
-        + '<div class="meta-f"><span class="s" data-pct="' + m.id + '">' + pctTxt(st) + '</span>'
-        + '<label class="chk"><input type="checkbox" data-k="m" data-id="' + m.id + '" data-f="done"' + (st.done ? ' checked' : '') + '> Meta concluída</label></div>'
-        + '</article>';
-    }).join('');
+    var feitasHoje = d.metas.filter(function(m){ return (M[m.id] || {}).done; }).length;
 
-    var revs = revisoesAte(S, h);
-    var revHtml = revs.length ? revs.slice(0, 8).map(function(x){
-      return '<div class="row"><label class="chk"><input type="checkbox" data-k="v" data-id="' + x.key + '"></label><div class="main"><div class="t">' + esc(x.m.assunto) + '</div><div class="s">' + esc(x.m.materia) + ' · revisão de ' + x.l + (x.quando < h ? ' · <span style="color:var(--warn)">atrasada</span>' : '') + '</div></div></div>';
-    }).join('') + (revs.length > 8 ? '<div class="s more">e mais ' + (revs.length - 8) + ' em Revisões</div>' : '')
-      : '<div class="s">Nenhuma revisão para hoje.</div>';
+    var metas = d.metas.map(function(m){
+      var st = M[m.id] || {}, links = m.tec ? (m.tec.links || [m.tec]) : [];
+      var a = +st.a || 0, e = +st.e || 0, b = +st.b || 0, t = a + e + b;
+      var info = esc(m.materia) + (t ? ' · ' + Math.round(a * 100 / t) + '% em ' + t + ' questões' : '') + (m.nivel === 'Alta' ? ' · <span class="alta">cai muito</span>' : '');
+      var tec = links.map(function(l, i){ return '<a class="btn sm' + (i ? '' : ' primary') + '" href="' + esc(map[l.url] || l.url) + '" target="_blank" rel="noopener">' + (links.length > 1 ? esc(l.nome.replace(/^\d+ - /, '').replace(/\(VUNESP\) - /, '')) : 'Resolver no TEC') + '</a>'; }).join('');
+      return '<details class="mrow' + (st.done ? ' done' : '') + '"><summary>'
+        + '<label class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-k="m" data-id="' + m.id + '" data-f="done"' + (st.done ? ' checked' : '') + ' aria-label="Meta concluída"></label>'
+        + '<div class="main"><div class="t">' + esc(m.assunto) + '</div><div class="s">' + info + '</div></div><span class="seta" aria-hidden="true"></span></summary>'
+        + '<div class="mbody"><div class="acoes">' + tec + '<a class="btn sm" href="#/cronograma/' + d.n + '">Resumo e podcast</a></div>'
+        + '<div class="campos">' + campo('m', m.id, 'a', 'Acertos', st.a) + campo('m', m.id, 'e', 'Erros', st.e) + campo('m', m.id, 'b', 'Em branco', st.b) + '</div></div></details>';
+    }).join('');
 
     var extra = '';
     if(d.redacao){ var rs = (S.r || {})[d.redacao.id] || {};
-      extra += '<div class="card"><h2>Redação</h2><div class="t">' + esc(d.redacao.tema) + '</div><div class="s">' + esc(d.redacao.tarefa) + '</div>'
-        + '<div class="meta-f"><a class="btn sm" href="#/cronograma/' + d.n + '">Abrir no cronograma</a><label class="chk"><input type="checkbox" data-k="r" data-id="' + d.redacao.id + '" data-f="feito"' + (rs.feito ? ' checked' : '') + '> Feita</label></div></div>'; }
-    if(d.simulado){ extra += '<div class="card"><h2>Simulado</h2><div class="t">' + esc(d.simulado.tipo) + '</div><div class="meta-f"><a class="btn sm" href="#/cronograma/' + d.n + '">Lançar resultado</a></div></div>'; }
+      extra += '<div class="xrow"><label class="chk"><input type="checkbox" data-k="r" data-id="' + d.redacao.id + '" data-f="feito"' + (rs.feito ? ' checked' : '') + ' aria-label="Redação feita"></label><div class="main"><div class="t">Redação: ' + esc(d.redacao.tema) + '</div><div class="s">' + esc(d.redacao.tarefa) + '</div></div><a class="btn sm" href="#/cronograma/' + d.n + '">Abrir</a></div>'; }
+    if(d.simulado) extra += '<div class="xrow"><div class="main"><div class="t">Simulado</div><div class="s">' + esc(d.simulado.tipo) + '</div></div><a class="btn sm" href="#/cronograma/' + d.n + '">Lançar resultado</a></div>';
 
-    var pendHtml = pend.length ? '<div class="card"><h2>Pendentes de dias anteriores</h2><div class="list">' + pend.slice(0, 5).map(function(x){
-      return '<div class="row"><div class="main"><div class="t">' + esc(x[1].assunto) + '</div><div class="s">' + esc(x[1].materia) + ' · ' + dataBR(x[0].data) + '</div></div><a class="btn sm" href="#/cronograma/' + x[0].n + '">Abrir</a></div>';
-    }).join('') + '</div>' + (pend.length > 5 ? '<div class="s more">e mais ' + (pend.length - 5) + ' no Cronograma</div>' : '') + '</div>' : '';
+    var revs = revisoesAte(S, h);
+    var revHtml = revs.length ? revs.slice(0, 4).map(function(x){
+      return '<div class="xrow"><label class="chk"><input type="checkbox" data-k="v" data-id="' + x.key + '" aria-label="Revisão feita"></label><div class="main"><div class="t">' + esc(x.m.assunto) + '</div><div class="s">' + esc(x.m.materia) + ' · ' + x.l + (x.quando < h ? ' · atrasada' : '') + '</div></div></div>';
+    }).join('') + (revs.length > 4 ? '<div class="s more">Mais ' + (revs.length - 4) + ' revisões pendentes</div>' : '')
+      : '<div class="s">Nenhuma revisão para hoje.</div>';
 
     var horas = ((S.d || {})[d.n] || {}).h;
-    return '<div class="page-h"><h1>' + (ehHoje ? 'Hoje' : 'Próximo dia de estudo') + '</h1><p>' + (DOW[d.dow] || '') + ', ' + dataBR(d.data) + ' · semana ' + d.semana + ' do plano</p></div>'
-      + '<div class="grid g3">'
-      + '<div class="card stat"><div class="lbl">Dias para a prova</div><div class="val">' + dias + '</div><div class="sub">14/03/2027 · VUNESP</div></div>'
-      + '<div class="card stat"><div class="lbl">Plano concluído</div><div class="val">' + pct + '%</div><div class="sub num">' + feitas + ' de ' + total + ' metas</div><div class="bar"><i style="width:' + pct + '%"></i></div></div>'
-      + '<div class="card stat"><div class="lbl">Pendentes</div><div class="val" style="color:' + (pend.length ? 'var(--warn)' : 'inherit') + '">' + pend.length + '</div><div class="sub">de dias anteriores</div></div>'
-      + '</div>'
-      + '<div class="hoje-grid sec"><div class="col-main"><h2 class="sec-t">Metas do dia</h2>' + metas
-      + '<div class="card horas">' + campo('d', d.n, 'h', 'Horas estudadas neste dia', horas, 'step="0.25" inputmode="decimal"') + '</div></div>'
-      + '<div class="col-side"><div class="card"><h2>Revisões de hoje</h2><div class="list">' + revHtml + '</div></div>' + extra + pendHtml + '</div></div>';
+    return '<div class="page-h"><h1>' + (d.data === h ? 'Hoje' : 'Próximo dia de estudo') + '</h1><p>' + (DOW[d.dow] || '') + ', ' + dataBR(d.data) + ' · semana ' + d.semana + ' do plano</p></div>'
+      + '<div class="card resumo">' + anel(pct)
+      + '<div class="rs-i"><div class="lbl">Plano</div><div class="v num">' + feitas + '<small> / ' + total + ' metas</small></div></div>'
+      + '<div class="rs-i"><div class="lbl">Prova</div><div class="v num">' + dias + '<small> dias</small></div></div>'
+      + '<a class="rs-i" href="#/cronograma"><div class="lbl">Pendentes</div><div class="v num"' + (pend ? ' style="color:var(--warn)"' : '') + '>' + pend + '<small> metas</small></div></a></div>'
+      + '<div class="card sec"><div class="card-h"><h2>Metas do dia</h2><span class="s num">' + feitasHoje + ' de ' + d.metas.length + ' concluídas</span></div>'
+      + '<div class="mlist">' + metas + extra + '</div>'
+      + '<div class="horas-l"><span class="s">Horas estudadas</span><input type="number" step="0.25" min="0" inputmode="decimal" data-k="d" data-id="' + d.n + '" data-f="h" value="' + esc(horas == null ? '' : horas) + '" aria-label="Horas estudadas"></div></div>'
+      + '<div class="card sec"><div class="card-h"><h2>Revisões</h2>' + (revs.length ? '<span class="s num">' + revs.length + ' para hoje</span>' : '') + '</div>' + revHtml + '</div>';
+  }
+
+  // ---------- Desempenho ----------
+  var CURTO = { POR:'Português', DP:'Penal', PP:'Processo Penal', PC:'Processo Civil', CO:'Constitucional', AD:'Administrativo', LI:'Normas do TJSP', MA:'Matemática', IN:'Informática', RL:'Raciocínio Lógico', AT:'Atualidades' };
+  function coletar(){
+    var S = lerS(), M = S.m || {}, D = S.d || {}, h = isoHoje();
+    var mat = {}, sem = {}, estudo = {}, tot = { a:0, e:0, b:0, h:0 };
+    PLANO.forEach(function(dia){
+      var w = sem[dia.semana] = sem[dia.semana] || { a:0, e:0, b:0, h:0, ini:dia.data };
+      var hr = +((D[dia.n] || {}).h) || 0; w.h += hr; tot.h += hr; if(hr > 0) estudo[dia.data] = (estudo[dia.data] || 0) + 1;
+      dia.metas.forEach(function(m){
+        var st = M[m.id] || {}, a = +st.a || 0, e = +st.e || 0, b = +st.b || 0;
+        var x = mat[CURTO[m.mat] || m.materia] = mat[CURTO[m.mat] || m.materia] || { a:0, e:0, b:0 };
+        x.a += a; x.e += e; x.b += b; w.a += a; w.e += e; w.b += b; tot.a += a; tot.e += e; tot.b += b;
+        if(st.done && st.at) estudo[st.at] = (estudo[st.at] || 0) + 1;
+      });
+    });
+    var seq = 0, c = new Date(); if(!estudo[isoData(c)]) c.setDate(c.getDate() - 1);
+    while(estudo[isoData(c)]){ seq++; c.setDate(c.getDate() - 1); }
+    var semAtual = diaAtual().semana;
+    return { mat:mat, sem:sem, estudo:estudo, tot:tot, seq:seq, semAtual:semAtual, h:h };
+  }
+  function pc(x){ var t = x.a + x.e + x.b; return t ? x.a * 100 / t : null; }
+  function fmt1(n){ return n.toLocaleString('pt-BR', { maximumFractionDigits:1 }); }
+  function vazio(){ return '<div class="vazio">Lance resultados para ver seu desempenho</div>'; }
+
+  function paginaDesempenho(r){
+    var C = coletar(), T = C.tot, tq = T.a + T.e + T.b, pg = pc(T);
+    var tiles = [['Questões', tq.toLocaleString('pt-BR')], ['Acerto geral', pg == null ? '–' : fmt1(pg) + '%'], ['Horas', fmt1(T.h)], ['Sequência', C.seq + (C.seq === 1 ? ' dia' : ' dias')]]
+      .map(function(x){ return '<div class="card stat"><div class="lbl">' + x[0] + '</div><div class="val">' + x[1] + '</div></div>'; }).join('');
+
+    // acerto por matéria (barras horizontais, referência em 50%)
+    var rows = Object.keys(C.mat).map(function(k){ var x = C.mat[k]; return { k:k, p:pc(x), t:x.a + x.e + x.b }; }).filter(function(x){ return x.t; }).sort(function(a, b){ return a.p - b.p; });
+    var hb = rows.length ? '<div class="hb">' + rows.map(function(x){
+      return '<div class="hb-r" title="' + esc(x.k) + ': ' + fmt1(x.p) + '% em ' + x.t + ' questões"><div class="hb-l">' + esc(x.k) + '</div><div class="hb-t"><i style="width:' + x.p.toFixed(1) + '%"></i><b class="ref"></b></div><div class="hb-v num">' + Math.round(x.p) + '%' + (x.p < 50 ? '<span class="abaixo">abaixo de 50%</span>' : '') + '</div></div>';
+    }).join('') + '<div class="hb-leg s"><span class="ref-k"></span> mínimo de 50% para não ser eliminada</div></div>' : vazio();
+
+    // semanas até a atual
+    var ws = []; for(var i = 1; i <= C.semAtual; i++) if(C.sem[i]) ws.push([i, C.sem[i]]);
+    function colunas(val, fmtv, unidade){
+      var max = Math.max.apply(null, ws.map(function(w){ return val(w[1]); }).concat([0]));
+      if(!max) return vazio();
+      return '<div class="cols">' + ws.map(function(w){ var v = val(w[1]);
+        return '<div class="col" title="Semana ' + w[0] + ' (' + dataBR(w[1].ini) + '): ' + fmtv(v) + ' ' + unidade + '"><div class="col-v num">' + (v ? fmtv(v) : '') + '</div><div class="col-b"><i style="height:' + (v / max * 100).toFixed(1) + '%"></i></div><div class="col-x">S' + w[0] + '</div></div>';
+      }).join('') + '</div>';
+    }
+    var qSem = colunas(function(x){ return x.a + x.e + x.b; }, function(v){ return v.toLocaleString('pt-BR'); }, 'questões');
+    var hSem = colunas(function(x){ return x.h; }, fmt1, 'horas');
+
+    // % de acerto por semana (linha, referência em 50%)
+    var pts = ws.map(function(w){ return [w[0], pc(w[1])]; }).filter(function(p){ return p[1] != null; });
+    var linha = vazio();
+    if(pts.length){
+      var W = 600, H = 160, n = ws.length, xs = function(i){ return n > 1 ? 20 + (i - 1) * (W - 40) / (n - 1) : W / 2; }, ys = function(p){ return H - 10 - p / 100 * (H - 20); };
+      var dpath = pts.map(function(p, j){ return (j ? 'L' : 'M') + xs(p[0]).toFixed(1) + ' ' + ys(p[1]).toFixed(1); }).join(' ');
+      linha = '<div class="lin"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">'
+        + '<line x1="0" x2="' + W + '" y1="' + ys(50) + '" y2="' + ys(50) + '" stroke="#94a3b8" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>'
+        + '<path d="' + dpath + '" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>'
+        + pts.map(function(p){ return '<span class="pt" style="left:' + (xs(p[0]) / W * 100).toFixed(2) + '%;top:' + (ys(p[1]) / H * 100).toFixed(2) + '%" title="Semana ' + p[0] + ': ' + fmt1(p[1]) + '%"></span>'; }).join('')
+        + '<span class="lin-ref s">50%</span></div><div class="lin-x">' + ws.map(function(w){ return '<span>S' + w[0] + '</span>'; }).join('') + '</div>';
+    }
+
+    // dias de estudo (calendário)
+    var ini = new Date(PLANO[0].data + 'T00:00:00'), fim = new Date(PLANO[PLANO.length - 1].data + 'T00:00:00');
+    var cells = '', dd = new Date(ini); dd.setDate(dd.getDate() - ((dd.getDay() + 6) % 7));
+    var maxE = Math.max.apply(null, Object.keys(C.estudo).map(function(k){ return C.estudo[k]; }).concat([1]));
+    while(dd <= fim){ var k = isoData(dd), v = C.estudo[k] || 0, nv = v ? Math.min(4, Math.ceil(v / maxE * 4)) : 0;
+      cells += '<i class="hm' + nv + (k > C.h ? ' fut' : '') + '" title="' + dataBR(k) + (v ? ': estudou' : '') + '"></i>'; dd.setDate(dd.getDate() + 1); }
+    var cal = '<div class="hm-wrap"><div class="hm-d s"><span>seg</span><span></span><span>qua</span><span></span><span>sex</span><span></span><span>dom</span></div><div class="hm">' + cells + '</div></div>'
+      + '<div class="hm-leg s">menos <i class="hm0"></i><i class="hm1"></i><i class="hm2"></i><i class="hm3"></i><i class="hm4"></i> mais</div>';
+
+    return cabecalho(r) + '<div class="grid g4">' + tiles + '</div>'
+      + '<div class="grid g2 sec"><div class="card"><h2>Acerto por matéria</h2>' + hb + '</div>'
+      + '<div class="card"><h2>Acerto por semana</h2>' + linha + '</div>'
+      + '<div class="card"><h2>Questões por semana</h2>' + qSem + '</div>'
+      + '<div class="card"><h2>Horas por semana</h2>' + hSem + '</div></div>'
+      + '<div class="card sec"><h2>Dias de estudo</h2>' + cal + '</div>';
   }
 
   // salvar a partir das páginas novas (mesmo formato do planner)
@@ -270,7 +348,7 @@
     else o[f] = el.value === '' ? undefined : el.value;
     salvar(S);
     if(el.type === 'checkbox') render();
-    else { var p = document.querySelector('[data-pct="' + id + '"]'); if(p) p.textContent = pctTxt(o); }
+
   });
 
   function paginaMateriais(r){
@@ -304,7 +382,7 @@
     return cabecalho(r) + '<div class="card empty">' + ic('relogio') + '<div class="t">Esta página chega na próxima etapa</div><div>Enquanto isso, os resultados continuam no Cronograma.</div>'
       + '<div style="margin-top:16px"><a class="btn" href="#/cronograma">Abrir o Cronograma</a></div></div>';
   }
-  var PAGINAS = { hoje: paginaHoje, materiais: paginaMateriais, conta: paginaConta };
+  var PAGINAS = { hoje: paginaHoje, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
 
   // Cronograma: o planner atual dentro da nova estrutura, até ser reconstruído
   function paginaCronograma(v){
