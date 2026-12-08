@@ -684,14 +684,28 @@
     return esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>')
       .replace(/^\s*[-•]\s+(.+)$/gm, '<span class="tli">$1</span>').replace(/\n/g, '<br>').replace(/<\/span><br>/g, '</span>');
   }
-  function abrirTutor(ctx, titulo){
-    tutor.ctx = ctx; tutor.titulo = titulo; tutor.msgs = [];
+  function ctxGeral(){
+    var r = rotaAtual(), x = infoRota(r), d = diaAtual(), S = lerS(), M = S.m || {};
+    var linhas = ['Página aberta: ' + (x ? x[1] : r), 'Dia do plano: ' + (DOW[d.dow] || '') + ', ' + dataBR(d.data) + ' (semana ' + d.semana + ')', 'Metas do dia:'];
+    d.metas.forEach(function(m){ var st = M[m.id] || {}; linhas.push('- ' + m.materia + ': ' + m.assunto + (st.done ? ' (concluída)' : '') + ((st.a || st.e) ? ' — ' + (st.a || 0) + ' acertos, ' + (st.e || 0) + ' erros' : '')); });
+    var lt = document.querySelector('.lhead h1'); if(lt) linhas.push('Lendo na lei seca: ' + lt.textContent);
+    return linhas.join('\n');
+  }
+  function abrirTutorGeral(){
+    var p = $('tutor');
+    if(p && tutor.msgs.length){ p.className = 'tutor on'; document.body.classList.add('tt-aberto'); tutor.ctx = ctxGeral() + (tutor.artigo ? '\n\n' + tutor.artigo : ''); return; }
+    abrirTutor(ctxGeral(), 'Tire dúvidas de qualquer matéria', true);
+  }
+  function abrirTutor(ctx, titulo, geral){
+    tutor.ctx = ctx; tutor.titulo = titulo; tutor.msgs = []; tutor.artigo = geral ? '' : ctx;
     var p = $('tutor'); if(!p){ p = document.createElement('div'); p.id = 'tutor'; document.body.appendChild(p); }
-    p.className = 'tutor on';
-    p.innerHTML = '<div class="tt-h"><div><b>Tutor</b><div class="s">' + esc(titulo) + '</div></div><button class="tb" data-tt="fechar" aria-label="Fechar">✕</button></div>'
-      + '<div class="tt-m" id="ttM"><div class="tt-b bot">Oi! Escolha uma opção ou pergunte o que quiser sobre este artigo.</div></div>'
-      + '<div class="tt-chips"><button class="chip" data-tt="Explique este artigo de forma simples, com um exemplo.">Explicar simples</button><button class="chip" data-tt="Quais são as pegadinhas da VUNESP neste artigo e o que devo memorizar?">Pegadinhas VUNESP</button><button class="chip" data-tt="Me teste: faça uma questão estilo VUNESP sobre este artigo.">Me teste</button></div>'
-      + '<form class="tt-f" id="ttF"><input id="ttI" placeholder="Pergunte sobre o artigo…" autocomplete="off"><button class="btn primary sm" type="submit">Enviar</button></form>';
+    p.className = 'tutor on'; document.body.classList.add('tt-aberto');
+    p.innerHTML = '<div class="tt-h"><div><b>Tutor</b><div class="s">' + esc(titulo) + '</div></div><div class="tt-ac">' + (geral ? '' : '<button class="tb" data-tt="novo" title="Conversa geral" aria-label="Conversa geral">＋</button>') + '<button class="tb" data-tt="fechar" aria-label="Fechar">✕</button></div></div>'
+      + '<div class="tt-m" id="ttM"><div class="tt-b bot">' + (geral ? 'Oi! Sou o tutor do Escrevente 2027. Pergunte sobre qualquer matéria, peça uma explicação ou uma questão para treinar.' : 'Oi! Escolha uma opção ou pergunte o que quiser sobre este artigo.') + '</div></div>'
+      + '<div class="tt-chips">' + (geral
+        ? '<button class="chip" data-tt="Me ajude a organizar o estudo de hoje com base nas minhas metas.">Organizar meu dia</button><button class="chip" data-tt="Me teste: faça uma questão estilo VUNESP sobre uma das metas de hoje.">Me teste</button><button class="chip" data-tt="Explique de forma simples o assunto da primeira meta de hoje que ainda não concluí.">Explicar a meta de hoje</button>'
+        : '<button class="chip" data-tt="Explique este artigo de forma simples, com um exemplo.">Explicar simples</button><button class="chip" data-tt="Quais são as pegadinhas da VUNESP neste artigo e o que devo memorizar?">Pegadinhas VUNESP</button><button class="chip" data-tt="Me teste: faça uma questão estilo VUNESP sobre este artigo.">Me teste</button>') + '</div>'
+      + '<form class="tt-f" id="ttF"><input id="ttI" placeholder="' + (geral ? 'Pergunte o que quiser…' : 'Pergunte sobre o artigo…') + '" autocomplete="off"><button class="btn primary sm" type="submit">Enviar</button></form>';
     $('ttF').onsubmit = function(ev){ ev.preventDefault(); var v = $('ttI').value.trim(); if(v){ $('ttI').value = ''; perguntar(v); } };
   }
   function addMsg(cls, html){ var m = $('ttM'); m.insertAdjacentHTML('beforeend', '<div class="tt-b ' + cls + '">' + html + '</div>'); m.scrollTop = m.scrollHeight; return m.lastElementChild; }
@@ -716,7 +730,9 @@
     var b = ev.target.closest && ev.target.closest('[data-bot],[data-tt]'); if(!b) return;
     if(b.hasAttribute('data-bot')){ var c = contextoArtigo(b.closest('.li')); if(c) abrirTutor(c.ctx, c.titulo); return; }
     var a = b.getAttribute('data-tt');
-    if(a === 'fechar'){ $('tutor').className = 'tutor'; return; }
+    if(a === 'fechar'){ $('tutor').className = 'tutor'; document.body.classList.remove('tt-aberto'); return; }
+    if(a === 'novo'){ tutor.msgs = []; abrirTutor(ctxGeral(), 'Tire dúvidas de qualquer matéria', true); return; }
+    if(a === 'abrir'){ abrirTutorGeral(); return; }
     perguntar(a);
   });
 
@@ -833,6 +849,7 @@
       $('app').classList.remove('hide');
       $('who').textContent = (TJ.sessao && TJ.sessao.email) || '';
       montarNav(); render();
+      if(!$('ttFab')){ var fb = document.createElement('button'); fb.id = 'ttFab'; fb.className = 'tt-fab'; fb.setAttribute('data-tt', 'abrir'); fb.setAttribute('aria-label', 'Abrir o tutor'); fb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span>Tutor</span>'; $('app').appendChild(fb); }
       window.addEventListener('hashchange', render);
       if(celular) document.addEventListener('click', tecMesmaAba, true);
     }).catch(function(e){
