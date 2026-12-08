@@ -126,7 +126,7 @@ main{margin-left:var(--side);padding:32px 40px 48px;max-width:calc(1120px + var(
   .stat .lbl{font-size:12px;line-height:1.3}
   .stat .val{font-size:22px}
   .stat .sub{font-size:11px;line-height:1.3}
-  #cronH{display:none}
+  #cronH .page-h{display:none}
   .bottom{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
   .bottom a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:60px;color:var(--muted);text-decoration:none;font-size:11px;font-weight:500}
   .bottom a svg{width:20px;height:20px}
@@ -206,3 +206,27 @@ main{margin-left:var(--side);padding:32px 40px 48px;max-width:calc(1120px + var(
   .g4{grid-template-columns:repeat(2,1fr);gap:8px}
   .hb-r{grid-template-columns:96px 1fr 70px}
 }
+
+/* Cronograma e Revisões */
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:20px;scrollbar-width:none}
+.chip{flex:none;height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--muted);font:500 13px inherit;font-family:inherit;cursor:pointer}
+.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.passadas{margin-bottom:20px}
+.semana{margin-bottom:24px}
+.sem-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:8px}
+.dias{padding:4px 20px}
+.dia{border-top:1px solid var(--line)}
+.dia:first-child{border-top:0}
+.dia > summary{list-style:none;display:flex;align-items:center;gap:16px;padding:14px 0;cursor:pointer}
+.dia > summary::-webkit-details-marker{display:none}
+.dt{width:44px;flex:none;text-align:center;line-height:1.1}
+.dt b{display:block;font-size:18px;font-weight:600}
+.dt span{font-size:12px;color:var(--muted);text-transform:lowercase}
+.dia.hoje .dt b{color:var(--brand)}
+.dia.completo .dt b{color:var(--ok)}
+.dia[open] > summary .seta{transform:rotate(-135deg);margin-bottom:-4px}
+.dbody{padding:0 0 12px 60px}
+.dbody .mrow:first-child{border-top:1px solid var(--line)}
+.voltar{display:inline-block;margin-bottom:12px;color:var(--muted);text-decoration:none;font-weight:500}
+@media (max-width:860px){.dias{padding:2px 14px}.dbody{padding-left:0}.dt{width:36px}}
+.dia .main{flex:1;min-width:0}

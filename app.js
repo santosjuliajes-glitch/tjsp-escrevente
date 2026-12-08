@@ -138,6 +138,8 @@
     ['materiais','Materiais','Cadernos do TEC, resumos e edital'],
     ['conta','Conta','Senha e acesso']
   ];
+  var OCULTAS = [['estudo','Material de estudo','Resumo, lei e anotações do dia']];
+  function infoRota(r){ return ROTAS.concat(OCULTAS).filter(function(z){ return z[0] === r; })[0]; }
   var NAV_CEL = ['hoje','cronograma','desempenho','materiais'];
   var PROVA = new Date(2027, 2, 14);
   var PLANO = null, CAD = null, cronFrame = null;
@@ -146,8 +148,8 @@
   function isoHoje(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
   function dataBR(iso){ var p = iso.split('-'); return p[2] + '/' + p[1]; }
   var DOW = { seg:'Segunda', ter:'Terça', qua:'Quarta', qui:'Quinta', sex:'Sexta', sab:'Sábado', dom:'Domingo' };
-  function diaRota(){ return +((location.hash.match(/^#\/cronograma\/(\d+)/) || [])[1] || 0); }
-  function rotaAtual(){ var r = (location.hash.match(/^#\/([a-z]+)/) || [])[1]; return ROTAS.some(function(x){ return x[0] === r; }) ? r : 'hoje'; }
+  function diaRota(){ return +((location.hash.match(/^#\/estudo\/(\d+)/) || [])[1] || 0); }
+  function rotaAtual(){ var r = (location.hash.match(/^#\/([a-z]+)/) || [])[1]; return infoRota(r) ? r : 'hoje'; }
 
   function navItem(r, cls){ var x = ROTAS.filter(function(z){ return z[0] === r; })[0]; return '<a class="' + cls + '" href="#/' + r + '" data-r="' + r + '">' + ic(r) + '<span>' + x[1] + '</span></a>'; }
   function montarNav(){
@@ -160,20 +162,20 @@
   }
   function abrirSheet(on){ $('sheet').classList.toggle('hide', !on); $('sheetBg').classList.toggle('hide', !on); }
 
-  function cabecalho(r){ var x = ROTAS.filter(function(z){ return z[0] === r; })[0]; return '<div class="page-h"><h1>' + x[1] + '</h1><p>' + x[2] + '</p></div>'; }
+  function cabecalho(r){ var x = infoRota(r); return '<div class="page-h"><h1>' + x[1] + '</h1><p>' + x[2] + '</p></div>'; }
 
   function render(){
     var r = rotaAtual(), v = $('view');
-    var x = ROTAS.filter(function(z){ return z[0] === r; })[0];
+    var x = infoRota(r);
     document.title = x[1] + ' · Escrevente 2027';
     document.querySelectorAll('[data-r]').forEach(function(a){
-      var on = a.getAttribute('data-r') === r || (a.id === 'bMais' && NAV_CEL.indexOf(r) < 0);
+      var on = a.getAttribute('data-r') === (r === 'estudo' ? 'cronograma' : r) || (a.id === 'bMais' && NAV_CEL.indexOf(r) < 0);
       a.classList.toggle('on', on);
     });
-    if(cronFrame) cronFrame.classList.toggle('hide', r !== 'cronograma');
+    if(cronFrame) cronFrame.classList.toggle('hide', r !== 'estudo');
     Array.prototype.forEach.call(v.children, function(c){ if(c !== cronFrame && c.id !== 'cronH') c.remove(); });
-    var ch = $('cronH'); if(ch) ch.classList.toggle('hide', r !== 'cronograma');
-    if(r === 'cronograma') return paginaCronograma(v);
+    var ch = $('cronH'); if(ch) ch.classList.toggle('hide', r !== 'estudo');
+    if(r === 'estudo') return paginaEstudo(v);
     var html = (PAGINAS[r] || paginaEmBreve)(r);
     v.insertAdjacentHTML('beforeend', '<section>' + html + '</section>');
     window.scrollTo(0, 0);
@@ -210,6 +212,24 @@
       + '<text x="50" y="50" text-anchor="middle" dominant-baseline="central" font-size="22" font-weight="600" fill="var(--text)">' + pct + '%</text></svg>';
   }
 
+  function metaRow(m, d, M, map){
+      var st = M[m.id] || {}, links = m.tec ? (m.tec.links || [m.tec]) : [];
+      var a = +st.a || 0, e = +st.e || 0, b = +st.b || 0, t = a + e + b;
+      var info = esc(m.materia) + (t ? ' · ' + Math.round(a * 100 / t) + '% em ' + t + ' questões' : '') + (m.nivel === 'Alta' ? ' · <span class="alta">cai muito</span>' : '');
+      var tec = links.map(function(l, i){ return '<a class="btn sm' + (i ? '' : ' primary') + '" href="' + esc(map[l.url] || l.url) + '" target="_blank" rel="noopener">' + (links.length > 1 ? esc(l.nome.replace(/^\d+ - /, '').replace(/\(VUNESP\) - /, '')) : 'Resolver no TEC') + '</a>'; }).join('');
+      return '<details class="mrow' + (st.done ? ' done' : '') + '"><summary>'
+        + '<label class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-k="m" data-id="' + m.id + '" data-f="done"' + (st.done ? ' checked' : '') + ' aria-label="Meta concluída"></label>'
+        + '<div class="main"><div class="t">' + esc(m.assunto) + '</div><div class="s">' + info + '</div></div><span class="seta" aria-hidden="true"></span></summary>'
+        + '<div class="mbody"><div class="acoes">' + tec + '<a class="btn sm" href="#/estudo/' + d.n + '">Resumo e anotações</a></div>'
+        + '<div class="campos">' + campo('m', m.id, 'a', 'Acertos', st.a) + campo('m', m.id, 'e', 'Erros', st.e) + campo('m', m.id, 'b', 'Em branco', st.b) + '</div></div></details>';
+  }
+  function extrasDia(d, S){
+    var extra = '';
+    if(d.redacao){ var rs = (S.r || {})[d.redacao.id] || {};
+      extra += '<div class="xrow"><label class="chk"><input type="checkbox" data-k="r" data-id="' + d.redacao.id + '" data-f="feito"' + (rs.feito ? ' checked' : '') + ' aria-label="Redação feita"></label><div class="main"><div class="t">Redação: ' + esc(d.redacao.tema) + '</div><div class="s">' + esc(d.redacao.tarefa) + '</div></div><a class="btn sm" href="#/estudo/' + d.n + '">Abrir</a></div>'; }
+    if(d.simulado) extra += '<div class="xrow"><div class="main"><div class="t">Simulado</div><div class="s">' + esc(d.simulado.tipo) + '</div></div><a class="btn sm" href="#/estudo/' + d.n + '">Lançar resultado</a></div>';
+    return extra;
+  }
   function paginaHoje(r){
     var S = lerS(), M = S.m || {}, h = isoHoje(), d = diaAtual();
     var total = 0, feitas = 0, pend = 0;
@@ -219,22 +239,9 @@
     var map = (TJ.mapa && TJ.mapa.tecLinks) || {};
     var feitasHoje = d.metas.filter(function(m){ return (M[m.id] || {}).done; }).length;
 
-    var metas = d.metas.map(function(m){
-      var st = M[m.id] || {}, links = m.tec ? (m.tec.links || [m.tec]) : [];
-      var a = +st.a || 0, e = +st.e || 0, b = +st.b || 0, t = a + e + b;
-      var info = esc(m.materia) + (t ? ' · ' + Math.round(a * 100 / t) + '% em ' + t + ' questões' : '') + (m.nivel === 'Alta' ? ' · <span class="alta">cai muito</span>' : '');
-      var tec = links.map(function(l, i){ return '<a class="btn sm' + (i ? '' : ' primary') + '" href="' + esc(map[l.url] || l.url) + '" target="_blank" rel="noopener">' + (links.length > 1 ? esc(l.nome.replace(/^\d+ - /, '').replace(/\(VUNESP\) - /, '')) : 'Resolver no TEC') + '</a>'; }).join('');
-      return '<details class="mrow' + (st.done ? ' done' : '') + '"><summary>'
-        + '<label class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-k="m" data-id="' + m.id + '" data-f="done"' + (st.done ? ' checked' : '') + ' aria-label="Meta concluída"></label>'
-        + '<div class="main"><div class="t">' + esc(m.assunto) + '</div><div class="s">' + info + '</div></div><span class="seta" aria-hidden="true"></span></summary>'
-        + '<div class="mbody"><div class="acoes">' + tec + '<a class="btn sm" href="#/cronograma/' + d.n + '">Resumo</a></div>'
-        + '<div class="campos">' + campo('m', m.id, 'a', 'Acertos', st.a) + campo('m', m.id, 'e', 'Erros', st.e) + campo('m', m.id, 'b', 'Em branco', st.b) + '</div></div></details>';
-    }).join('');
+    var metas = d.metas.map(function(m){ return metaRow(m, d, M, map); }).join('');
 
-    var extra = '';
-    if(d.redacao){ var rs = (S.r || {})[d.redacao.id] || {};
-      extra += '<div class="xrow"><label class="chk"><input type="checkbox" data-k="r" data-id="' + d.redacao.id + '" data-f="feito"' + (rs.feito ? ' checked' : '') + ' aria-label="Redação feita"></label><div class="main"><div class="t">Redação: ' + esc(d.redacao.tema) + '</div><div class="s">' + esc(d.redacao.tarefa) + '</div></div><a class="btn sm" href="#/cronograma/' + d.n + '">Abrir</a></div>'; }
-    if(d.simulado) extra += '<div class="xrow"><div class="main"><div class="t">Simulado</div><div class="s">' + esc(d.simulado.tipo) + '</div></div><a class="btn sm" href="#/cronograma/' + d.n + '">Lançar resultado</a></div>';
+    var extra = extrasDia(d, S);
 
     var revs = revisoesAte(S, h);
     var revHtml = revs.length ? revs.slice(0, 4).map(function(x){
@@ -331,6 +338,61 @@
       + '<div class="card sec"><h2>Dias de estudo</h2>' + cal + '</div>';
   }
 
+  // ---------- Cronograma ----------
+  var filtro = '', verPassadas = false;
+  function nomeCurto(m){ return CURTO[m.mat] || m.materia; }
+  function paginaCronograma(r){
+    var S = lerS(), M = S.m || {}, h = isoHoje(), map = (TJ.mapa && TJ.mapa.tecLinks) || {};
+    var semAtual = diaAtual().semana, mats = [], sems = {}, pendAnt = 0;
+    PLANO.forEach(function(d){
+      (sems[d.semana] = sems[d.semana] || []).push(d);
+      d.metas.forEach(function(m){ var c = nomeCurto(m); if(mats.indexOf(c) < 0) mats.push(c); if(d.semana < semAtual && !(M[m.id] || {}).done) pendAnt++; });
+    });
+    var chips = '<div class="chips">' + [''].concat(mats).map(function(c){ return '<button class="chip' + (filtro === c ? ' on' : '') + '" data-filtro="' + esc(c) + '">' + (c || 'Todas') + '</button>'; }).join('') + '</div>';
+    var html = '';
+    if(semAtual > 1) html += '<button class="btn sm passadas" data-acao="passadas">' + (verPassadas ? 'Esconder semanas anteriores' : 'Mostrar semanas anteriores') + (pendAnt ? ' · ' + pendAnt + ' pendentes' : '') + '</button>';
+    Object.keys(sems).map(Number).sort(function(a, b){ return a - b; }).forEach(function(w){
+      if(w < semAtual && !verPassadas) return;
+      var dias = sems[w], tot = 0, ok = 0, corpo = '';
+      dias.forEach(function(d){
+        var ms = d.metas.filter(function(m){ return !filtro || nomeCurto(m) === filtro; });
+        if(!ms.length && (filtro || (!d.redacao && !d.simulado))) return;
+        var f = ms.filter(function(m){ return (M[m.id] || {}).done; }).length; tot += ms.length; ok += f;
+        var hoje = d.data === h, atras = d.data < h && f < ms.length;
+        var mats = ms.map(nomeCurto).filter(function(x, i, a){ return a.indexOf(x) === i; }).join(' · ');
+        corpo += '<details class="dia' + (hoje ? ' hoje' : '') + (f === ms.length && ms.length ? ' completo' : '') + '"' + (hoje ? ' open' : '') + ' id="d' + d.n + '"><summary>'
+          + '<div class="dt"><b class="num">' + d.data.slice(8) + '</b><span>' + (DOW[d.dow] || '').slice(0, 3) + '</span></div>'
+          + '<div class="main"><div class="t">' + (mats || 'Redação e simulado') + '</div><div class="s">' + (hoje ? '<span class="tag brand">Hoje</span> ' : '') + (atras ? '<span class="tag warn">Pendente</span> ' : '') + (d.redacao ? 'Redação · ' : '') + (d.simulado ? 'Simulado · ' : '') + '<span class="num">' + f + ' de ' + ms.length + ' metas</span></div></div>'
+          + '<span class="seta" aria-hidden="true"></span></summary><div class="dbody">'
+          + ms.map(function(m){ return metaRow(m, d, M, map); }).join('') + (filtro ? '' : extrasDia(d, S)) + '</div></details>';
+      });
+      if(!corpo) return;
+      var ini = dias[0].data, fim = dias[dias.length - 1].data;
+      html += '<section class="semana"><div class="sem-h"><h2>Semana ' + w + '</h2><span class="s">' + dataBR(ini) + ' a ' + dataBR(fim) + ' · <span class="num">' + ok + ' de ' + tot + '</span></span></div><div class="card dias">' + corpo + '</div></section>';
+    });
+    return cabecalho(r) + chips + html;
+  }
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('[data-filtro],[data-acao]'); if(!b) return;
+    if(b.hasAttribute('data-filtro')) filtro = b.getAttribute('data-filtro');
+    else if(b.getAttribute('data-acao') === 'passadas') verPassadas = !verPassadas;
+    var y = window.scrollY; render(); window.scrollTo(0, y);
+  });
+
+  // ---------- Revisões ----------
+  function paginaRevisoes(r){
+    var S = lerS(), h = isoHoje(), lim = new Date(); lim.setDate(lim.getDate() + 14);
+    var revs = revisoesAte(S, isoData(lim));
+    if(!revs.length) return cabecalho(r) + '<div class="card empty"><div class="t">Nenhuma revisão nos próximos 14 dias</div><div>Quando você conclui uma meta, as revisões de 24 horas, 7, 15 e 30 dias aparecem aqui.</div></div>';
+    var grupos = [['Atrasadas', function(x){ return x.quando < h; }], ['Hoje', function(x){ return x.quando === h; }], ['Próximos dias', function(x){ return x.quando > h; }]];
+    return cabecalho(r) + grupos.map(function(g){
+      var it = revs.filter(g[1]); if(!it.length) return '';
+      return '<section class="semana"><div class="sem-h"><h2>' + g[0] + '</h2><span class="s num">' + it.length + '</span></div><div class="card">' + it.map(function(x){
+        return '<div class="xrow"><label class="chk"><input type="checkbox" data-k="v" data-id="' + x.key + '" aria-label="Revisão feita"></label><div class="main"><div class="t">' + esc(x.m.assunto) + '</div><div class="s">' + esc(x.m.materia) + ' · revisão de ' + x.l + ' · ' + dataBR(x.quando) + '</div></div></div>';
+      }).join('') + '</div></section>';
+    }).join('');
+  }
+
   // salvar a partir das páginas novas (mesmo formato do planner)
   function salvar(S){
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
@@ -382,14 +444,14 @@
     return cabecalho(r) + '<div class="card empty">' + ic('relogio') + '<div class="t">Esta página chega na próxima etapa</div><div>Enquanto isso, os resultados continuam no Cronograma.</div>'
       + '<div style="margin-top:16px"><a class="btn" href="#/cronograma">Abrir o Cronograma</a></div></div>';
   }
-  var PAGINAS = { hoje: paginaHoje, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
+  var PAGINAS = { hoje: paginaHoje, cronograma: paginaCronograma, revisoes: paginaRevisoes, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
 
   // Cronograma: o planner atual dentro da nova estrutura, até ser reconstruído
-  function paginaCronograma(v){
+  function paginaEstudo(v){
     if(cronFrame){ focarDia(); return; }
-    v.insertAdjacentHTML('beforeend', '<div id="cronH">' + cabecalho('cronograma') + '</div>');
+    v.insertAdjacentHTML('beforeend', '<div id="cronH"><a class="voltar" href="#/cronograma">← Cronograma</a>' + cabecalho('estudo') + '</div>');
     cronFrame = document.createElement('iframe');
-    cronFrame.className = 'frame'; cronFrame.title = 'Cronograma';
+    cronFrame.className = 'frame'; cronFrame.title = 'Material de estudo';
     v.appendChild(cronFrame);
     fetch('/planner.html', { cache:'no-cache' }).then(function(r){ return r.text(); }).then(function(html){
       html = html.replace(/<head([^>]*)>/i, function(m){ return m + '<script>window.__tj=parent.__tj;window.__nuvem=parent.__nuvem;<\/script>'; });
