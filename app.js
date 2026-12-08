@@ -216,6 +216,21 @@
       + '<text x="50" y="50" text-anchor="middle" dominant-baseline="central" font-size="22" font-weight="600" fill="var(--text)">' + pct + '%</text></svg>';
   }
 
+  function audiosMeta(id){
+    var L = ((TJ.mapa && TJ.mapa.pod) || {})[id]; if(!L || !L.length) return '';
+    return '<div class="audios" data-meta="' + id + '">' + L.map(function(x){
+      var p = String(x[0]).split(' · '), tipo = p[0], tema = p.slice(1).join(' · ');
+      return '<button type="button" class="aud" data-ouvir="' + esc(x[1]) + '"><span class="play"></span><span><b>' + esc(tipo) + '</b><small>' + esc(tema) + '</small></span></button>';
+    }).join('') + '<div class="player"></div></div>';
+  }
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('[data-ouvir]'); if(!b) return;
+    var box = b.closest('.audios'), pl = box.querySelector('.player'), id = b.getAttribute('data-ouvir');
+    box.querySelectorAll('.aud').forEach(function(x){ x.classList.toggle('on', x === b); });
+    if(pl.getAttribute('data-id') === id) return;
+    pl.setAttribute('data-id', id);
+    pl.innerHTML = '<iframe src="https://drive.google.com/file/d/' + encodeURIComponent(id) + '/preview" allow="autoplay" title="Áudio"></iframe>';
+  });
   function metaRow(m, d, M, map){
       var st = M[m.id] || {}, links = m.tec ? (m.tec.links || [m.tec]) : [];
       var a = +st.a || 0, e = +st.e || 0, b = +st.b || 0, t = a + e + b;
@@ -225,6 +240,7 @@
         + '<label class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-k="m" data-id="' + m.id + '" data-f="done"' + (st.done ? ' checked' : '') + ' aria-label="Meta concluída"></label>'
         + '<div class="main"><div class="t">' + esc(m.assunto) + '</div><div class="s">' + info + '</div></div><span class="seta" aria-hidden="true"></span></summary>'
         + '<div class="mbody"><div class="acoes">' + tec + '<a class="btn sm" href="#/estudo/' + d.n + '">Resumo e anotações</a></div>'
+        + audiosMeta(m.id)
         + '<div class="campos">' + campo('m', m.id, 'a', 'Acertos', st.a) + campo('m', m.id, 'e', 'Erros', st.e) + campo('m', m.id, 'b', 'Em branco', st.b) + '</div></div></details>';
   }
   function extrasDia(d, S){
