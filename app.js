@@ -118,6 +118,7 @@
     revisoes:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
     redacoes:'<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
     simulados:'<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+    leis:'<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
     podcasts:'<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
     materiais:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
     conta:'<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
@@ -136,15 +137,16 @@
     ['revisoes','Revisões','Revisões de 24 horas, 7, 15 e 30 dias'],
     ['redacoes','Redações','Temas, entregas e notas'],
     ['simulados','Simulados','Resultados e nota de corte'],
+    ['leis','Lei seca','As leis do edital, trecho por trecho'],
     ['podcasts','Podcasts','Lei Corrida e Podcast de cada assunto'],
     ['materiais','Materiais','Cadernos do TEC, resumos e edital'],
     ['conta','Conta','Senha e acesso']
   ];
-  var OCULTAS = [['estudo','Material de estudo','Resumo, lei e anotações do dia']];
+  var OCULTAS = [['estudo','Material de estudo','Resumo, lei e anotações do dia'],['lei','Lei seca','']];
   function infoRota(r){ return ROTAS.concat(OCULTAS).filter(function(z){ return z[0] === r; })[0]; }
   var NAV_CEL = ['hoje','cronograma','desempenho','materiais'];
   var PROVA = new Date(2027, 2, 14);
-  var ultimaRota = null, PLANO = null, CAD = null, cronFrame = null;
+  var ultimoHash = null, ultimaRota = null, PLANO = null, CAD = null, cronFrame = null;
 
   function lerS(){ try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } }
   function isoHoje(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
@@ -157,7 +159,7 @@
   function montarNav(){
     $('navSide').innerHTML = ROTAS.map(function(r){ return navItem(r[0], 'nav-i'); }).join('');
     $('navBottom').innerHTML = NAV_CEL.map(function(r){ return navItem(r, ''); }).join('') + '<a href="#" id="bMais" data-r="mais">' + ic('mais') + '<span>Mais</span></a>';
-    $('sheet').innerHTML = '<div class="grip"></div>' + ['podcasts','revisoes','redacoes','simulados','conta'].map(function(r){ return navItem(r, 'nav-i'); }).join('');
+    $('sheet').innerHTML = '<div class="grip"></div>' + ['leis','podcasts','revisoes','redacoes','simulados','conta'].map(function(r){ return navItem(r, 'nav-i'); }).join('');
     $('bMais').onclick = function(ev){ ev.preventDefault(); abrirSheet(true); };
     $('sheetBg').onclick = function(){ abrirSheet(false); };
     $('sheet').onclick = function(ev){ if(ev.target.closest('a')) abrirSheet(false); };
@@ -179,6 +181,12 @@
     Array.prototype.forEach.call(v.children, function(c){ if(c !== cronFrame && c.id !== 'cronH') c.remove(); });
     var ch = $('cronH'); if(ch) ch.classList.toggle('hide', r !== 'estudo');
     if(r === 'estudo') return paginaEstudo(v);
+    document.body.classList.remove('lei-escuro');
+    if(r === 'lei' || (r === 'leis' && (location.hash.split('/')[2] || ''))){
+      if(LEIS && RESUMOS){ v.insertAdjacentHTML('beforeend', '<section>' + conteudoLei() + '</section>'); aplicarPrefLei(); if(location.hash !== ultimoHash) window.scrollTo(0, 0); }
+      else paginaLei(v);
+      ultimaRota = r; ultimoHash = location.hash; return;
+    }
     var abertos = r === ultimaRota ? antes : null;
     var html = (PAGINAS[r] || paginaEmBreve)(r);
     v.insertAdjacentHTML('beforeend', '<section>' + html + '</section>');
@@ -241,7 +249,7 @@
       return '<details class="mrow' + (st.done ? ' done' : '') + '" id="mr_' + m.id + '"><summary>'
         + '<label class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-k="m" data-id="' + m.id + '" data-f="done"' + (st.done ? ' checked' : '') + ' aria-label="Meta concluída"></label>'
         + '<div class="main"><div class="t">' + esc(m.assunto) + '</div><div class="s">' + info + '</div></div><span class="seta" aria-hidden="true"></span></summary>'
-        + '<div class="mbody"><div class="acoes">' + tec + '<a class="btn sm" href="#/estudo/' + d.n + '">Resumo e anotações</a></div>'
+        + '<div class="mbody"><div class="acoes">' + tec + (LEIMETAS[m.id] ? '<a class="btn sm" href="#/lei/' + m.id + '">Ler a lei seca</a>' : '') + '<a class="btn sm" href="#/estudo/' + d.n + '">Resumo e anotações</a></div>'
         + audiosMeta(m.id)
         + '<div class="campos">' + campo('m', m.id, 'a', 'Acertos', st.a) + campo('m', m.id, 'e', 'Erros', st.e) + campo('m', m.id, 'b', 'Em branco', st.b) + '</div></div></details>';
   }
@@ -521,6 +529,155 @@
     filtroPod = b.getAttribute('data-filtropod'); var y = window.scrollY; render(); window.scrollTo(0, y);
   });
 
+  // ---------- Lei seca ----------
+  var LEIS = null, LEIMETAS = {}, RESUMOS = null, leiAba = 'lei', leiRevisao = false;
+  var leiPref = (function(){ try { return JSON.parse(localStorage.getItem('tjsp-lei-pref')) || {}; } catch(e){ return {}; } })();
+  function salvaPref(){ try { localStorage.setItem('tjsp-lei-pref', JSON.stringify(leiPref)); } catch(e){} }
+  function carregarLeis(){
+    if(LEIS) return Promise.resolve(LEIS);
+    return fetch('/data/leis.json').then(function(r){ return r.json(); }).then(function(j){ LEIS = {}; j.trechos.forEach(function(t, i){ t.ordem = i; LEIS[t.id] = t; }); LEIS._lista = j.trechos; return LEIS; });
+  }
+  function carregarResumos(){
+    if(RESUMOS) return Promise.resolve(RESUMOS);
+    var nome = (TJ.mapa && TJ.mapa.res) || 'resumos-v6.json';
+    return token().then(function(t){ return fetch(SB + '/storage/v1/object/authenticated/app/' + nome, { headers:{ apikey:ANON, Authorization:'Bearer ' + t } }); })
+      .then(function(r){ return r.ok ? r.json() : {}; }).catch(function(){ return {}; }).then(function(j){ RESUMOS = j || {}; return RESUMOS; });
+  }
+  var ESTILOS = { y:'#fef08a', g:'#bbf7d0', b:'#bfdbfe', p:'#fbcfe8', o:'#fed7aa' };
+  // texto com grifos: aplica as marcas por caractere e monta trechos
+  function textoMarcado(txt, marcas, artPrefixo){
+    var n = txt.length, cor = new Array(n), neg = new Array(n), sub = new Array(n);
+    if(artPrefixo){ var m = txt.match(/^Art(?:igo|\.)?\s*[\d.]+\s*[º°o]?\s*(?:-\s*[A-Z]+)?\.?/); if(m) for(var i = 0; i < m[0].length; i++) neg[i] = 1; }
+    (marcas || []).forEach(function(k){ for(var i = Math.max(0, k[0]); i < Math.min(n, k[1]); i++){
+      if(k[2] === 'x'){ cor[i] = 0; sub[i] = 0; neg[i] = 0; } else if(k[2] === 'B') neg[i] = 1; else if(k[2] === 'U') sub[i] = 1; else cor[i] = k[2]; } });
+    var out = '', i = 0;
+    while(i < n){ var j = i; while(j < n && cor[j] === cor[i] && neg[j] === neg[i] && sub[j] === sub[i]) j++;
+      var s = esc(txt.slice(i, j)), st = '';
+      if(cor[i]) st += 'background:' + ESTILOS[cor[i]] + ';';
+      if(neg[i]) st += 'font-weight:700;'; if(sub[i]) st += 'text-decoration:underline;';
+      out += st ? '<span class="mk' + (cor[i] ? ' mc' : '') + '" style="' + st + '">' + s + '</span>' : s; i = j; }
+    return out;
+  }
+  function chaveTrecho(t){ return 'e' + t.id; }
+  function renderTrecho(t, S){
+    var k = chaveTrecho(t), L = ((S.l || {})[k]) || {}, I = ((S.i || {})[k]) || [], onde = (S.o || {})[k];
+    var html = '';
+    t.itens.forEach(function(it){
+      var marcado = !!L[it.id] || I.indexOf(it.id) >= 0;
+      if(it.tipo === 'cab'){ html += '<h3 class="lcab' + (leiRevisao ? ' rv' : '') + '">' + esc(it.txt) + '</h3>'; return; }
+      if(leiRevisao && !marcado) return;
+      var imp = I.indexOf(it.id) >= 0;
+      html += '<p class="li ' + it.tipo + (imp ? ' imp' : '') + (onde === it.id ? ' onde' : '') + '" data-t="' + t.id + '" data-item="' + esc(it.id) + '">'
+        + '<span class="lt">' + textoMarcado(it.txt, L[it.id], it.tipo === 'art') + '</span>'
+        + (it.tipo === 'art' ? '<span class="lacoes"><button class="la" data-imp="1" title="Marcar importante" aria-label="Marcar importante">' + (imp ? '★' : '☆') + '</button><button class="la" data-onde="1" title="Marcar onde parei" aria-label="Marcar onde parei">⚑</button></span>' : '') + '</p>';
+    });
+    if(leiRevisao && html.indexOf('class="li') < 0) html += '<p class="s">Nada grifado ou marcado neste trecho ainda.</p>';
+    return html;
+  }
+  function barraLei(){
+    var b = function(a, t, l, x){ return '<button class="tb' + (x || '') + '" data-ferr="' + a + '" title="' + t + '" aria-label="' + t + '">' + l + '</button>'; };
+    return '<div class="lbar" id="lbar">'
+      + ['y','g','b','p','o'].map(function(c){ return '<button class="tb cor" data-ferr="' + c + '" title="Grifar" aria-label="Grifar" style="--c:' + ESTILOS[c] + '"><i></i></button>'; }).join('')
+      + b('B', 'Negrito', '<b>B</b>') + b('U', 'Sublinhado', '<u>S</u>') + b('x', 'Limpar formatação', '⌫')
+      + '<span class="sep"></span>' + b('menos', 'Diminuir letra', 'A−') + b('mais', 'Aumentar letra', 'A+')
+      + b('escuro', 'Tema escuro', leiPref.escuro ? '☀' : '☾') + b('revisao', 'Modo revisão: só o grifado e o marcado', 'Revisão', leiRevisao ? ' on' : '')
+      + '</div>';
+  }
+  function paginaLei(v){
+    v.insertAdjacentHTML('beforeend', '<section><div class="page-h"><h1>Lei seca</h1><p>Carregando…</p></div></section>');
+    Promise.all([carregarLeis(), carregarResumos()]).then(function(){ if(rotaAtual() !== 'lei' && rotaAtual() !== 'leis') return; var s = v.querySelector('section'); if(s) s.outerHTML = '<section>' + conteudoLei() + '</section>'; aplicarPrefLei(); rolarOnde(); })
+      .catch(function(){ var s = v.querySelector('section'); if(s) s.innerHTML = '<div class="card empty"><div class="t">Não foi possível carregar a lei</div><div>Confira a internet e tente de novo.</div></div>'; });
+  }
+  function aplicarPrefLei(){ var w = document.querySelector('.leitura'); if(!w) return; w.style.fontSize = (leiPref.fs || 17) + 'px'; document.body.classList.toggle('lei-escuro', !!leiPref.escuro); }
+  function conteudoLei(){
+    var S = lerS(), r = rotaAtual(), arg = (location.hash.split('/')[2] || '');
+    if(r === 'leis' && !arg){
+      var grupos = {};
+      LEIS._lista.forEach(function(t){ (grupos[t.mat] = grupos[t.mat] || []).push(t); });
+      return cabecalho('leis') + Object.keys(grupos).map(function(g){
+        return '<section class="semana"><div class="sem-h"><h2>' + esc(g) + '</h2></div><div class="card">' + grupos[g].map(function(t){
+          var o = (S.o || {})[chaveTrecho(t)];
+          return '<a class="xrow lk" href="#/leis/' + t.id + '"><div class="main"><div class="t">' + esc(t.titulo) + '</div><div class="s">' + t.itens.filter(function(i){ return i.tipo === 'art'; }).length + ' artigos' + (o ? ' · parou aqui' : '') + '</div></div><span class="seta d"></span></a>';
+        }).join('') + '</div></section>';
+      }).join('');
+    }
+    var trs, meta = null, dia = null, titulo, sub;
+    if(r === 'lei'){
+      PLANO.forEach(function(d){ d.metas.forEach(function(m){ if(m.id === arg){ meta = m; dia = d; } }); });
+      trs = (LEIMETAS[arg] || []).map(function(id){ return LEIS[id]; }).filter(Boolean);
+      if(!meta || !trs.length) return '<div class="card empty"><div class="t">Lei não encontrada para esta meta</div></div>';
+      titulo = meta.assunto; sub = esc(meta.materia) + ' · ' + DOW[dia.dow] + ', ' + dataBR(dia.data);
+    } else {
+      var t0 = LEIS[+arg]; if(!t0) return '<div class="card empty"><div class="t">Trecho não encontrado</div></div>';
+      trs = [t0]; titulo = t0.titulo; sub = esc(t0.mat);
+    }
+    var map = (TJ.mapa && TJ.mapa.tecLinks) || {};
+    var tec = meta && meta.tec ? (meta.tec.links || [meta.tec]).map(function(l){ return '<a class="btn sm" href="' + esc(map[l.url] || l.url) + '" target="_blank" rel="noopener">Questões</a>'; })[0] : '';
+    var audio = meta ? audiosMeta(meta.id) : (function(){ var m0 = trs[0].metas[0]; return m0 ? audiosMeta(m0) : ''; })();
+    var onde = trs.map(function(t){ var o = (S.o || {})[chaveTrecho(t)]; if(!o) return ''; var it = t.itens.filter(function(i){ return i.id === o; })[0]; return it ? '<button class="btn sm continuar" data-irpara="' + t.id + ':' + esc(o) + '">Continuar de onde parei · ' + esc(it.art ? 'Art. ' + it.art : it.txt.slice(0, 30)) + '</button>' : ''; }).join('');
+    var resumo = meta && RESUMOS && RESUMOS[meta.id];
+    var abas = '<div class="abas"><button class="aba' + (leiAba === 'lei' ? ' on' : '') + '" data-aba="lei">Leitura na íntegra</button>' + (resumo ? '<button class="aba' + (leiAba === 'resumo' ? ' on' : '') + '" data-aba="resumo">Resumo</button>' : '') + '</div>';
+    var corpo = (leiAba === 'resumo' && resumo) ? '<div class="leitura resumo-txt">' + resumo + '</div>'
+      : '<div class="leitura">' + trs.map(function(t){ return (trs.length > 1 || r === 'lei' ? '<div class="ltrecho">' + esc(t.titulo) + '</div>' : '') + renderTrecho(t, S); }).join('') + '</div>';
+    var prox = '';
+    if(meta){ var achou = false, nx = null; PLANO.forEach(function(d){ d.metas.forEach(function(m){ if(achou && !nx && m.mat === meta.mat && LEIMETAS[m.id] && m.assunto.indexOf('reforço') < 0) nx = m; if(m.id === meta.id) achou = true; }); }); if(nx) prox = '<a class="btn" href="#/lei/' + nx.id + '">Próximo trecho →</a>'; }
+    else { var lst = LEIS._lista, i0 = trs[0].ordem; if(lst[i0 + 1]) prox = '<a class="btn" href="#/leis/' + lst[i0 + 1].id + '">Próximo trecho →</a>'; }
+    return '<a class="voltar" href="' + (meta ? 'javascript:history.back()' : '#/leis') + '">← Voltar</a>'
+      + '<div class="lhead"><div class="s">' + sub + '</div><h1>' + esc(titulo) + '</h1><div class="acoes">' + tec + onde + '</div>' + audio + '</div>'
+      + abas + (leiAba === 'lei' ? barraLei() : '') + corpo
+      + '<div class="lfim"><span class="s">Toque em ⚑ ao lado de um artigo para marcar onde parou.</span>' + prox + '</div>';
+  }
+  function rolarOnde(alvo){
+    var el = alvo ? document.querySelector('.li[data-t="' + alvo.split(':')[0] + '"][data-item="' + alvo.split(':').slice(1).join(':') + '"]') : null;
+    if(el) el.scrollIntoView({ block:'center' });
+  }
+  // seleção → grifo
+  var ultimaSel = null;
+  document.addEventListener('selectionchange', function(){
+    var s = window.getSelection(); if(!s || s.isCollapsed || !s.rangeCount) return;
+    var r0 = s.getRangeAt(0), c = r0.commonAncestorContainer; c = c.nodeType === 1 ? c : c.parentNode;
+    if(c.closest && c.closest('.leitura')) ultimaSel = r0.cloneRange();
+  });
+  function offsetEm(el, node, off){ var r = document.createRange(); r.setStart(el, 0); r.setEnd(node, off); return r.toString().length; }
+  function grifar(estilo){
+    var rg = ultimaSel; if(!rg) return false;
+    var S = lerS(); S.l = S.l || {}; var mud = false;
+    document.querySelectorAll('.leitura .li').forEach(function(p){
+      if(!rg.intersectsNode(p)) return;
+      var lt = p.querySelector('.lt'), n = lt.textContent.length;
+      var ini = lt.contains(rg.startContainer) ? offsetEm(lt, rg.startContainer, rg.startOffset) : 0;
+      var fim = lt.contains(rg.endContainer) ? offsetEm(lt, rg.endContainer, rg.endOffset) : n;
+      if(fim <= ini) return;
+      var k = 'e' + p.getAttribute('data-t'), id = p.getAttribute('data-item');
+      S.l[k] = S.l[k] || {}; var L = S.l[k][id] = S.l[k][id] || [];
+      if(estilo === 'x' && ini === 0 && fim >= n) delete S.l[k][id]; else L.push([ini, fim, estilo]);
+      mud = true;
+    });
+    if(mud){ salvar(S); ultimaSel = null; window.getSelection().removeAllRanges(); var y = window.scrollY; render(); window.scrollTo(0, y); }
+    return mud;
+  }
+  document.addEventListener('mousedown', function(ev){ if(ev.target.closest && ev.target.closest('.lbar')) ev.preventDefault(); }, true);
+  document.addEventListener('click', function(ev){
+    var t = ev.target.closest && ev.target.closest('[data-ferr],[data-aba],[data-imp],[data-onde],[data-irpara]'); if(!t) return;
+    var y = window.scrollY;
+    if(t.hasAttribute('data-aba')){ leiAba = t.getAttribute('data-aba'); render(); return; }
+    if(t.hasAttribute('data-irpara')){ rolarOnde(t.getAttribute('data-irpara')); return; }
+    if(t.hasAttribute('data-imp') || t.hasAttribute('data-onde')){
+      var p = t.closest('.li'), k = 'e' + p.getAttribute('data-t'), id = p.getAttribute('data-item'), S = lerS();
+      if(t.hasAttribute('data-imp')){ S.i = S.i || {}; var I = S.i[k] = S.i[k] || []; var j = I.indexOf(id); if(j >= 0) I.splice(j, 1); else I.push(id); }
+      else { S.o = S.o || {}; S.o[k] = id; }
+      salvar(S); render(); window.scrollTo(0, y); return;
+    }
+    var f = t.getAttribute('data-ferr');
+    if(/^[ygbpoBUx]$/.test(f)){ if(!grifar(f)) mostrarDica('Selecione um trecho do texto e toque na cor.'); return; }
+    if(f === 'mais') leiPref.fs = Math.min(24, (leiPref.fs || 17) + 1);
+    if(f === 'menos') leiPref.fs = Math.max(13, (leiPref.fs || 17) - 1);
+    if(f === 'escuro') leiPref.escuro = !leiPref.escuro;
+    if(f === 'revisao') leiRevisao = !leiRevisao;
+    salvaPref(); render(); window.scrollTo(0, y);
+  });
+  function mostrarDica(txt){ var d = document.createElement('div'); d.className = 'dica-t'; d.textContent = txt; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 2200); }
+
   // salvar a partir das páginas novas (mesmo formato do planner)
   function salvar(S){
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
@@ -576,7 +733,7 @@
     return cabecalho(r) + '<div class="card empty">' + ic('relogio') + '<div class="t">Esta página chega na próxima etapa</div><div>Enquanto isso, os resultados continuam no Cronograma.</div>'
       + '<div style="margin-top:16px"><a class="btn" href="#/cronograma">Abrir o Cronograma</a></div></div>';
   }
-  var PAGINAS = { podcasts: paginaPodcasts, redacoes: paginaRedacoes, simulados: paginaSimulados, hoje: paginaHoje, cronograma: paginaCronograma, revisoes: paginaRevisoes, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
+  var PAGINAS = { leis: function(r){ if(!LEIS){ setTimeout(function(){ carregarLeis().then(function(){ if(rotaAtual() === 'leis') render(); }); }, 0); return cabecalho(r) + '<div class="card empty">Carregando…</div>'; } return conteudoLei(); }, podcasts: paginaPodcasts, redacoes: paginaRedacoes, simulados: paginaSimulados, hoje: paginaHoje, cronograma: paginaCronograma, revisoes: paginaRevisoes, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
 
   // Cronograma: o planner atual dentro da nova estrutura, até ser reconstruído
   function paginaEstudo(v){
@@ -619,8 +776,10 @@
       rest('progresso?select=dados,atualizado_em'),
       rest('planner_conteudo?id=eq.2&select=html').catch(function(){ return null; }),
       fetch('/data/plano.json').then(function(r){ return r.json(); }),
-      fetch('/data/cadernos.json').then(function(r){ return r.json(); })
+      fetch('/data/cadernos.json').then(function(r){ return r.json(); }),
+      fetch('/data/lei-metas.json').then(function(r){ return r.json(); }).catch(function(){ return {}; })
     ]).then(function(res){
+      LEIMETAS = res[5] || {};
       if(!res[0] || !res[0][0]) throw new Error('sem_acesso');
       try { TJ.mapa = (res[2] && res[2][0]) ? JSON.parse(res[2][0].html) : null; } catch(e){ TJ.mapa = null; }
       var prog = res[1];
