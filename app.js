@@ -227,7 +227,7 @@
       return '<details class="mrow' + (st.done ? ' done' : '') + '"><summary>'
         + '<label class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-k="m" data-id="' + m.id + '" data-f="done"' + (st.done ? ' checked' : '') + ' aria-label="Meta concluída"></label>'
         + '<div class="main"><div class="t">' + esc(m.assunto) + '</div><div class="s">' + info + '</div></div><span class="seta" aria-hidden="true"></span></summary>'
-        + '<div class="mbody"><div class="acoes">' + tec + '<a class="btn sm" href="#/cronograma/' + d.n + '">Resumo e podcast</a></div>'
+        + '<div class="mbody"><div class="acoes">' + tec + '<a class="btn sm" href="#/cronograma/' + d.n + '">Resumo</a></div>'
         + '<div class="campos">' + campo('m', m.id, 'a', 'Acertos', st.a) + campo('m', m.id, 'e', 'Erros', st.e) + campo('m', m.id, 'b', 'Em branco', st.b) + '</div></div></details>';
     }).join('');
 
@@ -363,7 +363,7 @@
       }).join('');
     }).join('');
     return cabecalho(r) + '<div class="card"><h2>Cadernos completos no TEC</h2><div class="list">' + html + '</div></div>'
-      + '<div class="card sec"><h2>Resumos e podcasts</h2><p class="s" style="margin:0;color:var(--muted)">Ficam dentro de cada meta no Cronograma. Esta página vai reunir todos na próxima etapa.</p></div>';
+      + '<div class="card sec"><h2>Resumos</h2><p class="s" style="margin:0;color:var(--muted)">Ficam dentro de cada meta no Cronograma. Esta página vai reunir todos na próxima etapa.</p></div>';
   }
 
   function paginaConta(r){

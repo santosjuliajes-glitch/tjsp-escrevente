@@ -439,34 +439,6 @@ renderInc(); renderPlan(); kpis(); refreshAll();
 if (location.hash === '#hoje') goToday();
 else { const t = today0(); if (t >= INI && t <= FIM) setTimeout(goToday, 300); else document.getElementById(t < INI ? 'dia1' : 'dia'+DATA.dias.length).open = true; }
 </script>
-<script>
-/* podcasts (lista em planner_conteudo id=2, chave "pod": {"m002":[["rótulo","idDoArquivoNoDrive"]]}) */
-(function(){
-  var st=document.createElement('style');
-  st.textContent='.podb{margin:8px 0 0 26px;display:flex;flex-wrap:wrap;gap:6px}.podb a{padding:7px 12px;border-radius:10px;border:1px solid #0e7490;background:#fff;color:#0e7490;font-weight:600;font-size:.9rem;text-decoration:none}.podb a:active{background:#0e7490;color:#fff}@media (max-width:600px){.podb{margin-left:0}}@media print{.podb{display:none!important}}';
-  document.head.appendChild(st);
-  function lista(){ try{ return (window.__tj&&window.__tj.mapa&&window.__tj.mapa.pod)||{}; }catch(e){ return {}; } }
-  function por(){
-    var P=lista();
-    Object.keys(P).forEach(function(id){
-      var c=document.getElementById('c_'+id);
-      if(!c||c.querySelector('.podb')) return;
-      var d=document.createElement('div'); d.className='podb';
-      P[id].forEach(function(it){
-        var a=document.createElement('a');
-        a.href='https://drive.google.com/file/d/'+it[1]+'/view'; a.target='_blank'; a.rel='noopener';
-        a.textContent='🎧 Ouvir podcast'+(it[0]?' — '+it[0]:'');
-        a.onclick=function(ev){ ev.stopPropagation(); };
-        d.appendChild(a);
-      });
-      var ref=c.querySelector('.leib')||c.querySelector('.tecb');
-      if(ref&&ref.parentNode===c){ c.insertBefore(d, ref.nextSibling); } else c.appendChild(d);
-    });
-  }
-  por();
-  try{ new MutationObserver(function(){ por(); }).observe(document.body,{childList:true,subtree:true}); }catch(e){}
-  setTimeout(por,800); setTimeout(por,2500);
-})();
-</script>
+
 </body>
 </html>
