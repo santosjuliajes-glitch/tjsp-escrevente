@@ -146,6 +146,7 @@
   function isoHoje(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
   function dataBR(iso){ var p = iso.split('-'); return p[2] + '/' + p[1]; }
   var DOW = { seg:'Segunda', ter:'Terça', qua:'Quarta', qui:'Quinta', sex:'Sexta', sab:'Sábado', dom:'Domingo' };
+  function diaRota(){ return +((location.hash.match(/^#\/cronograma\/(\d+)/) || [])[1] || 0); }
   function rotaAtual(){ var r = (location.hash.match(/^#\/([a-z]+)/) || [])[1]; return ROTAS.some(function(x){ return x[0] === r; }) ? r : 'hoje'; }
 
   function navItem(r, cls){ var x = ROTAS.filter(function(z){ return z[0] === r; })[0]; return '<a class="' + cls + '" href="#/' + r + '" data-r="' + r + '">' + ic(r) + '<span>' + x[1] + '</span></a>'; }
@@ -185,29 +186,92 @@
   }
   function primeiroLink(m){ var l = m.tec && (m.tec.links || [m.tec])[0]; if(!l) return ''; var map = (TJ.mapa && TJ.mapa.tecLinks) || {}; return map[l.url] || l.url; }
 
+  function revisoesAte(S, limite){
+    var ids = {}; PLANO.forEach(function(d){ d.metas.forEach(function(m){ ids[m.id] = m; }); });
+    var out = [], V = S.v || {};
+    Object.keys(S.m || {}).forEach(function(id){
+      var st = S.m[id]; if(!st.done || !st.at || !ids[id]) return;
+      [[1,'24 horas'],[7,'7 dias'],[15,'15 dias'],[30,'30 dias']].forEach(function(x){
+        var b = new Date(st.at + 'T00:00:00'); b.setDate(b.getDate() + x[0]);
+        var key = id + '_' + x[0], w = isoData(b);
+        if(!V[key] && w <= limite) out.push({ key:key, quando:w, l:x[1], m:ids[id] });
+      });
+    });
+    return out.sort(function(a, b){ return a.quando < b.quando ? -1 : 1; });
+  }
+  function isoData(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+  function campo(k, id, f, rot, val, attrs){ return '<label class="f"><span>' + rot + '</span><input type="number" inputmode="numeric" min="0" ' + (attrs || '') + ' data-k="' + k + '" data-id="' + esc(id) + '" data-f="' + f + '" value="' + esc(val == null ? '' : val) + '"></label>'; }
+  function pctTxt(st){ var a = +st.a || 0, e = +st.e || 0, b = +st.b || 0, t = a + e + b; return t ? Math.round(a * 100 / t) + '% de acertos em ' + t + ' questões' : 'Lance o resultado depois de resolver'; }
+
   function paginaHoje(r){
     var S = lerS(), M = S.m || {}, h = isoHoje(), d = diaAtual();
-    var total = 0, feitas = 0, atrasadas = 0;
-    PLANO.forEach(function(dia){ dia.metas.forEach(function(m){ total++; var ok = (M[m.id] || {}).done; if(ok) feitas++; else if(dia.data < h) atrasadas++; }); });
+    var total = 0, feitas = 0, pend = [];
+    PLANO.forEach(function(dia){ dia.metas.forEach(function(m){ total++; var ok = (M[m.id] || {}).done; if(ok) feitas++; else if(dia.data < h) pend.push([dia, m]); }); });
     var pct = total ? Math.round(feitas * 100 / total) : 0;
     var dias = Math.max(0, Math.ceil((PROVA - new Date(new Date().toDateString())) / 864e5));
-    var titulo = d.data === h ? 'Metas de hoje' : 'Próximo dia de estudo · ' + (DOW[d.dow] || '') + ', ' + dataBR(d.data);
+    var ehHoje = d.data === h;
+    var map = (TJ.mapa && TJ.mapa.tecLinks) || {};
     var metas = d.metas.map(function(m){
-      var st = M[m.id] || {}, link = primeiroLink(m);
-      var res = (st.a || st.e || st.b) ? ' · ' + (st.a || 0) + ' acertos, ' + (st.e || 0) + ' erros' : '';
-      return '<div class="row"><span class="check' + (st.done ? ' on' : '') + '">' + (st.done ? ic('check') : '') + '</span>'
-        + '<div class="main"><div class="t">' + esc(m.assunto) + '</div><div class="s">' + esc(m.materia) + res + '</div></div>'
-        + (link ? '<a class="btn sm" href="' + esc(link) + '" target="_blank" rel="noopener">Resolver no TEC</a>' : '') + '</div>';
+      var st = M[m.id] || {};
+      var links = m.tec ? (m.tec.links || [m.tec]) : [];
+      var bts = links.map(function(l, i){ return '<a class="btn ' + (i ? '' : 'primary') + '" href="' + esc(map[l.url] || l.url) + '" target="_blank" rel="noopener">' + (links.length > 1 ? 'TEC · ' + esc(l.nome.replace(/^\d+ - /, '').replace(/\(VUNESP\) - /, '')) : 'Resolver no TEC') + '</a>'; }).join('');
+      return '<article class="meta' + (st.done ? ' done' : '') + '">'
+        + '<div class="meta-h"><span class="tag brand">' + esc(m.materia) + '</span>' + (m.nivel === 'Alta' ? '<span class="tag warn">Cai muito</span>' : '') + '</div>'
+        + '<h3>' + esc(m.assunto) + '</h3>'
+        + '<div class="acoes">' + bts + '<a class="btn" href="#/cronograma/' + d.n + '">Resumo e podcast</a></div>'
+        + '<div class="campos">' + campo('m', m.id, 'a', 'Acertos', st.a) + campo('m', m.id, 'e', 'Erros', st.e) + campo('m', m.id, 'b', 'Em branco', st.b) + '</div>'
+        + '<div class="meta-f"><span class="s" data-pct="' + m.id + '">' + pctTxt(st) + '</span>'
+        + '<label class="chk"><input type="checkbox" data-k="m" data-id="' + m.id + '" data-f="done"' + (st.done ? ' checked' : '') + '> Meta concluída</label></div>'
+        + '</article>';
     }).join('');
-    return cabecalho(r)
+
+    var revs = revisoesAte(S, h);
+    var revHtml = revs.length ? revs.slice(0, 8).map(function(x){
+      return '<div class="row"><label class="chk"><input type="checkbox" data-k="v" data-id="' + x.key + '"></label><div class="main"><div class="t">' + esc(x.m.assunto) + '</div><div class="s">' + esc(x.m.materia) + ' · revisão de ' + x.l + (x.quando < h ? ' · <span style="color:var(--warn)">atrasada</span>' : '') + '</div></div></div>';
+    }).join('') + (revs.length > 8 ? '<div class="s more">e mais ' + (revs.length - 8) + ' em Revisões</div>' : '')
+      : '<div class="s">Nenhuma revisão para hoje.</div>';
+
+    var extra = '';
+    if(d.redacao){ var rs = (S.r || {})[d.redacao.id] || {};
+      extra += '<div class="card"><h2>Redação</h2><div class="t">' + esc(d.redacao.tema) + '</div><div class="s">' + esc(d.redacao.tarefa) + '</div>'
+        + '<div class="meta-f"><a class="btn sm" href="#/cronograma/' + d.n + '">Abrir no cronograma</a><label class="chk"><input type="checkbox" data-k="r" data-id="' + d.redacao.id + '" data-f="feito"' + (rs.feito ? ' checked' : '') + '> Feita</label></div></div>'; }
+    if(d.simulado){ extra += '<div class="card"><h2>Simulado</h2><div class="t">' + esc(d.simulado.tipo) + '</div><div class="meta-f"><a class="btn sm" href="#/cronograma/' + d.n + '">Lançar resultado</a></div></div>'; }
+
+    var pendHtml = pend.length ? '<div class="card"><h2>Pendentes de dias anteriores</h2><div class="list">' + pend.slice(0, 5).map(function(x){
+      return '<div class="row"><div class="main"><div class="t">' + esc(x[1].assunto) + '</div><div class="s">' + esc(x[1].materia) + ' · ' + dataBR(x[0].data) + '</div></div><a class="btn sm" href="#/cronograma/' + x[0].n + '">Abrir</a></div>';
+    }).join('') + '</div>' + (pend.length > 5 ? '<div class="s more">e mais ' + (pend.length - 5) + ' no Cronograma</div>' : '') + '</div>' : '';
+
+    var horas = ((S.d || {})[d.n] || {}).h;
+    return '<div class="page-h"><h1>' + (ehHoje ? 'Hoje' : 'Próximo dia de estudo') + '</h1><p>' + (DOW[d.dow] || '') + ', ' + dataBR(d.data) + ' · semana ' + d.semana + ' do plano</p></div>'
       + '<div class="grid g3">'
-      + '<div class="card stat"><div class="lbl">Dias para a prova</div><div class="val">' + dias + '</div><div class="sub">14 de março de 2027 · VUNESP</div></div>'
+      + '<div class="card stat"><div class="lbl">Dias para a prova</div><div class="val">' + dias + '</div><div class="sub">14/03/2027 · VUNESP</div></div>'
       + '<div class="card stat"><div class="lbl">Plano concluído</div><div class="val">' + pct + '%</div><div class="sub num">' + feitas + ' de ' + total + ' metas</div><div class="bar"><i style="width:' + pct + '%"></i></div></div>'
-      + '<div class="card stat"><div class="lbl">Metas pendentes</div><div class="val" style="color:' + (atrasadas ? 'var(--warn)' : 'inherit') + '">' + atrasadas + '</div><div class="sub">de dias anteriores</div></div>'
+      + '<div class="card stat"><div class="lbl">Pendentes</div><div class="val" style="color:' + (pend.length ? 'var(--warn)' : 'inherit') + '">' + pend.length + '</div><div class="sub">de dias anteriores</div></div>'
       + '</div>'
-      + '<div class="card sec"><h2>' + titulo + '</h2><div class="list">' + metas + '</div>'
-      + '<div style="margin-top:16px"><a class="btn primary" href="#/cronograma">Lançar resultados no cronograma</a></div></div>';
+      + '<div class="hoje-grid sec"><div class="col-main"><h2 class="sec-t">Metas do dia</h2>' + metas
+      + '<div class="card horas">' + campo('d', d.n, 'h', 'Horas estudadas neste dia', horas, 'step="0.25" inputmode="decimal"') + '</div></div>'
+      + '<div class="col-side"><div class="card"><h2>Revisões de hoje</h2><div class="list">' + revHtml + '</div></div>' + extra + pendHtml + '</div></div>';
   }
+
+  // salvar a partir das páginas novas (mesmo formato do planner)
+  function salvar(S){
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
+    window.__nuvem(S);
+    if(cronFrame){ cronFrame.remove(); cronFrame = null; var ch = $('cronH'); if(ch) ch.remove(); }
+  }
+  document.addEventListener('input', function(ev){
+    var el = ev.target; if(!el.closest || !el.closest('#view section')) return;
+    var k = el.dataset.k; if(!k) return;
+    var id = el.dataset.id, f = el.dataset.f, S = lerS();
+    ['m','d','r','s','v'].forEach(function(x){ S[x] = S[x] || {}; });
+    if(k === 'v'){ S.v[id] = el.checked; salvar(S); setTimeout(render, 250); return; }
+    var o = S[k][id] = S[k][id] || {};
+    if(el.type === 'checkbox'){ o[f] = el.checked; if(k === 'm' && f === 'done') o.at = el.checked ? isoHoje() : undefined; }
+    else o[f] = el.value === '' ? undefined : el.value;
+    salvar(S);
+    if(el.type === 'checkbox') render();
+    else { var p = document.querySelector('[data-pct="' + id + '"]'); if(p) p.textContent = pctTxt(o); }
+  });
 
   function paginaMateriais(r){
     var grupos = {};
@@ -244,16 +308,21 @@
 
   // Cronograma: o planner atual dentro da nova estrutura, até ser reconstruído
   function paginaCronograma(v){
-    if(cronFrame) return;
+    if(cronFrame){ focarDia(); return; }
     v.insertAdjacentHTML('beforeend', '<div id="cronH">' + cabecalho('cronograma') + '</div>');
     cronFrame = document.createElement('iframe');
     cronFrame.className = 'frame'; cronFrame.title = 'Cronograma';
     v.appendChild(cronFrame);
     fetch('/planner.html', { cache:'no-cache' }).then(function(r){ return r.text(); }).then(function(html){
       html = html.replace(/<head([^>]*)>/i, function(m){ return m + '<script>window.__tj=parent.__tj;window.__nuvem=parent.__nuvem;<\/script>'; });
-      cronFrame.onload = function(){ prepararFrame(cronFrame.contentWindow); };
+      cronFrame.onload = function(){ prepararFrame(cronFrame.contentWindow); setTimeout(focarDia, 300); };
       cronFrame.srcdoc = html;
     });
+  }
+  function focarDia(){
+    var n = diaRota(); if(!n || !cronFrame || !cronFrame.contentDocument) return;
+    var el = cronFrame.contentDocument.getElementById('dia' + n); if(!el) return;
+    el.open = true; el.scrollIntoView({ block:'start' });
   }
   function prepararFrame(w){
     var extNome = (TJ.mapa && TJ.mapa.ext) || 'ext-v1.js';
