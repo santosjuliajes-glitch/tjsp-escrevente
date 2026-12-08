@@ -618,7 +618,7 @@
     var resumo = meta && RESUMOS && RESUMOS[meta.id];
     var abas = '<div class="abas"><button class="aba' + (leiAba === 'lei' ? ' on' : '') + '" data-aba="lei">Leitura na íntegra</button>' + (resumo ? '<button class="aba' + (leiAba === 'resumo' ? ' on' : '') + '" data-aba="resumo">Resumo</button>' : '') + '</div>';
     var corpo = (leiAba === 'resumo' && resumo) ? '<div class="leitura resumo-txt">' + resumo + '</div>'
-      : '<div class="leitura">' + trs.map(function(t){ return (trs.length > 1 || r === 'lei' ? '<div class="ltrecho">' + esc(t.titulo) + '</div>' : '') + renderTrecho(t, S); }).join('') + '</div>';
+      : '<div class="leitura">' + trs.map(function(t){ return '<div class="ltrecho"><span>' + esc(t.titulo) + '</span><a class="els" href="https://app.estudoleiseca.com.br/student/law/' + t.id + '" target="_blank" rel="noopener">Ver comentários no Estudo Lei Seca ↗</a></div>' + renderTrecho(t, S); }).join('') + '</div>';
     var prox = '';
     if(meta){ var achou = false, nx = null; PLANO.forEach(function(d){ d.metas.forEach(function(m){ if(achou && !nx && m.mat === meta.mat && LEIMETAS[m.id] && m.assunto.indexOf('reforço') < 0) nx = m; if(m.id === meta.id) achou = true; }); }); if(nx) prox = '<a class="btn" href="#/lei/' + nx.id + '">Próximo trecho →</a>'; }
     else { var lst = LEIS._lista, i0 = trs[0].ordem; if(lst[i0 + 1]) prox = '<a class="btn" href="#/leis/' + lst[i0 + 1].id + '">Próximo trecho →</a>'; }

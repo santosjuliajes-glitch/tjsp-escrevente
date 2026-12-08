@@ -295,3 +295,6 @@ body.lei-escuro .tb{color:#e2e8f0}
 body.lei-escuro .mc{color:#0f172a}
 body.lei-escuro .ltrecho,body.lei-escuro .li.onde{background:#3b1f2b;color:#f5d0dd}
 @media (max-width:860px){.lbar{top:52px;border-radius:0;margin:12px -16px;border-left:0;border-right:0;flex-wrap:nowrap;overflow-x:auto}.leitura{max-width:none}.lhead h1{font-size:19px}}
+.ltrecho{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+.ltrecho .els{font-size:13px;font-weight:500;color:var(--brand);white-space:nowrap}
+body.lei-escuro .ltrecho .els{color:#f5d0dd}
