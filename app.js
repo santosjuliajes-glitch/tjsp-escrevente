@@ -118,6 +118,7 @@
     revisoes:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
     redacoes:'<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
     simulados:'<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+    erros:'<path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="m10.5 9.5 4 4"/><path d="m14.5 9.5-4 4"/>',
     leis:'<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
     podcasts:'<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
     materiais:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
@@ -137,6 +138,7 @@
     ['revisoes','Revisões','Revisões de 24 horas, 7, 15 e 30 dias'],
     ['redacoes','Redações','Temas, entregas e notas'],
     ['simulados','Simulados','Resultados e nota de corte'],
+    ['erros','Caderno de erros','O que cada uma errou, por matéria'],
     ['leis','Lei seca','As leis do edital, trecho por trecho'],
     ['podcasts','Podcasts','Lei Corrida e Podcast de cada assunto'],
     ['materiais','Materiais','Cadernos do TEC, resumos e edital'],
@@ -159,7 +161,7 @@
   function montarNav(){
     $('navSide').innerHTML = ROTAS.map(function(r){ return navItem(r[0], 'nav-i'); }).join('');
     $('navBottom').innerHTML = NAV_CEL.map(function(r){ return navItem(r, ''); }).join('') + '<a href="#" id="bMais" data-r="mais">' + ic('mais') + '<span>Mais</span></a>';
-    $('sheet').innerHTML = '<div class="grip"></div>' + ['leis','podcasts','revisoes','redacoes','simulados','conta'].map(function(r){ return navItem(r, 'nav-i'); }).join('');
+    $('sheet').innerHTML = '<div class="grip"></div>' + ['erros','leis','podcasts','revisoes','redacoes','simulados','conta'].map(function(r){ return navItem(r, 'nav-i'); }).join('');
     $('bMais').onclick = function(ev){ ev.preventDefault(); abrirSheet(true); };
     $('sheetBg').onclick = function(){ abrirSheet(false); };
     $('sheet').onclick = function(ev){ if(ev.target.closest('a')) abrirSheet(false); };
@@ -736,6 +738,51 @@
     perguntar(a);
   });
 
+  // ---------- Caderno de erros ----------
+  var ERROS = null, errosDe = null, errosMat = '', errosPend = false;
+  var TIPOS_ERRO = { erro_recorrente:['Erro recorrente','warn'], pegadinha:['Pegadinha','brand'], letra_da_lei:['Letra da lei','ok'] };
+  function minhaPessoa(){ var e = ((TJ.sessao && TJ.sessao.email) || '').toLowerCase(); return e.indexOf('marianne') === 0 ? 'Marianne' : 'Julia'; }
+  function paginaErros(r){
+    if(!ERROS){ rest('registros?select=*&order=atualizado_em.desc').then(function(j){ ERROS = j || []; if(rotaAtual() === 'erros') render(); }).catch(function(){ ERROS = []; if(rotaAtual() === 'erros') render(); }); return cabecalho(r) + '<div class="card empty">Carregando…</div>'; }
+    errosDe = errosDe || minhaPessoa();
+    var daPessoa = ERROS.filter(function(x){ return x.pessoa === errosDe; });
+    var mats = []; daPessoa.forEach(function(x){ if(mats.indexOf(x.materia) < 0) mats.push(x.materia); }); mats.sort();
+    var lista = daPessoa.filter(function(x){ return (!errosMat || x.materia === errosMat) && (!errosPend || !x.revisado); });
+    var pend = daPessoa.filter(function(x){ return !x.revisado; }).length;
+    var abas = '<div class="abas">' + ['Julia','Marianne'].map(function(n){ var c = ERROS.filter(function(x){ return x.pessoa === n; }).length; return '<button class="aba' + (errosDe === n ? ' on' : '') + '" data-errosde="' + n + '">' + n + ' <span class="s num">' + c + '</span></button>'; }).join('') + '</div>';
+    var chips = '<div class="chips" style="margin-top:16px">' + [''].concat(mats).map(function(c){ return '<button class="chip' + (errosMat === c ? ' on' : '') + '" data-errosmat="' + esc(c) + '">' + (c || 'Todas') + '</button>'; }).join('')
+      + '<button class="chip' + (errosPend ? ' on' : '') + '" data-errospend="1">Só não revisados · ' + pend + '</button></div>';
+    var campos = [['dispositivo','Dispositivo'],['letra_da_lei','Letra da lei'],['o_que_saber','O que preciso saber'],['pegadinha','Atenção à pegadinha'],['jurisprudencia','Jurisprudência / súmula'],['como_cobra','Como a banca pode cobrar']];
+    var cards = lista.map(function(x){
+      var tp = TIPOS_ERRO[x.tipo] || [x.tipo, ''];
+      var tab = '';
+      if(x.tabela && x.tabela.colunas){ tab = '<div class="er-tab"><table><thead><tr>' + x.tabela.colunas.map(function(c){ return '<th>' + mdSimples(String(c)) + '</th>'; }).join('') + '</tr></thead><tbody>' + (x.tabela.linhas || []).map(function(l){ return '<tr>' + l.map(function(c){ return '<td>' + mdSimples(String(c)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; }
+      return '<article class="card er' + (x.revisado ? ' rev' : '') + '"><div class="meta-h"><span class="tag ' + tp[1] + '">' + tp[0] + '</span><span class="tag">' + esc(x.materia) + '</span>'
+        + (x.vezes_errado > 1 ? '<span class="tag warn num">errou ' + x.vezes_errado + '×</span>' : '') + (x.conferir ? '<span class="tag warn">Conferir na lei</span>' : '') + '</div>'
+        + '<h3>' + esc(x.tema) + '</h3>'
+        + campos.filter(function(c){ return x[c[0]]; }).map(function(c){ return '<div class="er-c' + (c[0] === 'pegadinha' ? ' peg' : '') + '"><div class="er-l">' + c[1] + '</div><div>' + mdSimples(x[c[0]]) + '</div></div>'; }).join('')
+        + tab + '<div class="meta-f"><span class="s">' + (x.fonte ? esc(x.fonte) + ' · ' : '') + 'atualizado em ' + new Date(x.atualizado_em).toLocaleDateString('pt-BR') + '</span>'
+        + '<label class="chk"><input type="checkbox" data-revisado="' + x.id + '"' + (x.revisado ? ' checked' : '') + '> Revisado</label></div></article>';
+    }).join('');
+    if(!daPessoa.length) cards = '<div class="card empty"><div class="t">Caderno vazio</div><div>Mande no chat do Claude as questões que ' + (errosDe === minhaPessoa() ? 'você errou' : errosDe + ' errou') + ' e elas aparecem aqui, organizadas por matéria.</div></div>';
+    else if(!lista.length) cards = '<div class="card empty"><div class="t">Nada com esse filtro</div></div>';
+    return cabecalho(r) + abas + chips + '<div class="er-lista">' + cards + '</div>';
+  }
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('[data-errosde],[data-errosmat],[data-errospend]'); if(!b) return;
+    if(b.hasAttribute('data-errosde')){ errosDe = b.getAttribute('data-errosde'); errosMat = ''; }
+    else if(b.hasAttribute('data-errosmat')) errosMat = b.getAttribute('data-errosmat');
+    else errosPend = !errosPend;
+    var y = window.scrollY; render(); window.scrollTo(0, y);
+  });
+  document.addEventListener('change', function(ev){
+    var el = ev.target; if(!el.hasAttribute || !el.hasAttribute('data-revisado')) return;
+    var id = el.getAttribute('data-revisado'), v = el.checked, reg = (ERROS || []).filter(function(x){ return x.id === id; })[0];
+    if(reg) reg.revisado = v; el.closest('.er').classList.toggle('rev', v);
+    rest('registros?id=eq.' + encodeURIComponent(id), { method:'PATCH', prefer:'return=minimal', body: JSON.stringify({ revisado: v }) })
+      .catch(function(){ el.checked = !v; if(reg) reg.revisado = !v; mostrarDica('Não consegui salvar. Tente de novo.'); });
+  });
+
   // salvar a partir das páginas novas (mesmo formato do planner)
   function salvar(S){
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
@@ -791,7 +838,7 @@
     return cabecalho(r) + '<div class="card empty">' + ic('relogio') + '<div class="t">Esta página chega na próxima etapa</div><div>Enquanto isso, os resultados continuam no Cronograma.</div>'
       + '<div style="margin-top:16px"><a class="btn" href="#/cronograma">Abrir o Cronograma</a></div></div>';
   }
-  var PAGINAS = { leis: function(r){ if(!LEIS){ setTimeout(function(){ carregarLeis().then(function(){ if(rotaAtual() === 'leis') render(); }); }, 0); return cabecalho(r) + '<div class="card empty">Carregando…</div>'; } return conteudoLei(); }, podcasts: paginaPodcasts, redacoes: paginaRedacoes, simulados: paginaSimulados, hoje: paginaHoje, cronograma: paginaCronograma, revisoes: paginaRevisoes, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
+  var PAGINAS = { erros: paginaErros, leis: function(r){ if(!LEIS){ setTimeout(function(){ carregarLeis().then(function(){ if(rotaAtual() === 'leis') render(); }); }, 0); return cabecalho(r) + '<div class="card empty">Carregando…</div>'; } return conteudoLei(); }, podcasts: paginaPodcasts, redacoes: paginaRedacoes, simulados: paginaSimulados, hoje: paginaHoje, cronograma: paginaCronograma, revisoes: paginaRevisoes, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
 
   // Cronograma: o planner atual dentro da nova estrutura, até ser reconstruído
   function paginaEstudo(v){

@@ -321,3 +321,16 @@ body.lei-escuro .ltrecho .els{color:#f5d0dd}
 body.tt-aberto .tt-fab{display:none}
 .tt-ac{display:flex;gap:2px}
 @media (max-width:860px){.tt-fab{right:14px;bottom:calc(72px + env(safe-area-inset-bottom));height:48px;width:48px;padding:0;justify-content:center;border-radius:50%}.tt-fab span{display:none}}
+/* Caderno de erros */
+.er-lista{display:flex;flex-direction:column;gap:12px}
+.er h3{font-size:16px;margin:10px 0 12px;line-height:1.35}
+.er.rev{opacity:.7}
+.er-c{display:grid;grid-template-columns:170px 1fr;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.er-l{color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;padding-top:2px}
+.er-c.peg{background:#fffbeb;border-radius:8px;padding:8px 10px;border-top:0;margin:4px 0}
+.er-c.peg .er-l{color:var(--warn)}
+.er-tab{overflow-x:auto;margin:8px 0}
+.er-tab table{border-collapse:collapse;font-size:13px;width:100%}
+.er-tab th,.er-tab td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.er-tab th{background:var(--bg)}
+@media (max-width:860px){.er-c{grid-template-columns:1fr;gap:2px}}
