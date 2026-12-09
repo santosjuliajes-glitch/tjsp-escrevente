@@ -243,6 +243,44 @@
     pl.setAttribute('data-id', id);
     pl.innerHTML = '<iframe src="https://drive.google.com/file/d/' + encodeURIComponent(id) + '/preview" allow="autoplay" title="Áudio"></iframe>';
   });
+  // registros de questões: vários por dia, nada se perde (S.m[id].log)
+  function fmtPct(a, t){ return t ? Math.round(a * 100 / t) + '%' : '–'; }
+  function blocoQuestoes(id, st){
+    var log = st.log || ((st.a || st.e || st.b) ? [{ t:null, a:+st.a || 0, e:+st.e || 0, b:+st.b || 0 }] : []);
+    var a = +st.a || 0, e = +st.e || 0, b = +st.b || 0, t = a + e + b;
+    var hoje = isoHoje(), ah = 0, th = 0;
+    log.forEach(function(r){ if(r.t && isoData(new Date(r.t)) === hoje){ ah += r.a; th += r.a + r.e + r.b; } });
+    var resumo = t ? '<div class="qtot"><div><b class="num">' + fmtPct(a, t) + '</b><span>de acertos</span></div><div><b class="num">' + t + '</b><span>questões</span></div><div><b class="num">' + a + ' · ' + e + (b ? ' · ' + b : '') + '</b><span>certas · erradas' + (b ? ' · branco' : '') + '</span></div>' + (th ? '<div><b class="num">' + fmtPct(ah, th) + '</b><span>hoje (' + th + ')</span></div>' : '') + '</div>' : '';
+    var hist = log.length ? '<div class="qhist">' + log.slice().reverse().map(function(r, k){
+      var i = log.length - 1 - k, tt = r.a + r.e + r.b, quando = r.t ? new Date(r.t).toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit' }) + ' ' + new Date(r.t).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : 'antes';
+      return '<div class="qh"><span class="s">' + quando + '</span><span class="num">' + r.a + ' certas · ' + r.e + ' erradas' + (r.b ? ' · ' + r.b + ' branco' : '') + '</span><b class="num">' + fmtPct(r.a, tt) + '</b><button class="la" data-qdel="' + id + ':' + i + '" title="Apagar este registro" aria-label="Apagar este registro">×</button></div>';
+    }).join('') + '</div>' : '';
+    return '<div class="qreg"><div class="er-l">Registrar questões</div>' + resumo
+      + '<div class="qform"><label class="f"><span>Certas</span><input type="number" min="0" inputmode="numeric" data-qf="a"></label><label class="f"><span>Erradas</span><input type="number" min="0" inputmode="numeric" data-qf="e"></label><label class="f"><span>Em branco</span><input type="number" min="0" inputmode="numeric" data-qf="b"></label><button class="btn primary" data-qreg="' + id + '">Registrar</button></div>'
+      + hist + '</div>';
+  }
+  function somarLog(o){ var a = 0, e = 0, b = 0; o.log.forEach(function(r){ a += r.a; e += r.e; b += r.b; }); o.a = a ? String(a) : (o.log.length ? '0' : undefined); o.e = e ? String(e) : (o.log.length ? '0' : undefined); o.b = b ? String(b) : undefined; }
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('[data-qreg],[data-qdel]'); if(!b) return;
+    ev.preventDefault();
+    var S = lerS(); S.m = S.m || {};
+    if(b.hasAttribute('data-qreg')){
+      var id = b.getAttribute('data-qreg'), box = b.closest('.qreg'), v = {};
+      ['a','e','b'].forEach(function(k){ v[k] = Math.max(0, parseInt(box.querySelector('[data-qf="' + k + '"]').value, 10) || 0); });
+      if(!(v.a + v.e + v.b)){ mostrarDica('Preencha quantas acertou e errou.'); return; }
+      var o = S.m[id] = S.m[id] || {};
+      if(!o.log) o.log = (o.a || o.e || o.b) ? [{ t:null, a:+o.a || 0, e:+o.e || 0, b:+o.b || 0 }] : [];
+      o.log.push({ t: new Date().toISOString(), a: v.a, e: v.e, b: v.b });
+      somarLog(o); salvar(S); mostrarDica('Registrado: ' + v.a + ' certas, ' + v.e + ' erradas.');
+    } else {
+      var p = b.getAttribute('data-qdel').split(':'), o2 = S.m[p[0]];
+      if(!o2) return;
+      if(!o2.log) o2.log = (o2.a || o2.e || o2.b) ? [{ t:null, a:+o2.a || 0, e:+o2.e || 0, b:+o2.b || 0 }] : [];
+      if(b.getAttribute('data-ok') !== '1'){ b.setAttribute('data-ok', '1'); b.textContent = 'apagar?'; b.classList.add('conf'); setTimeout(function(){ if(b.isConnected){ b.removeAttribute('data-ok'); b.textContent = '×'; b.classList.remove('conf'); } }, 3000); return; }
+      o2.log.splice(+p[1], 1); somarLog(o2); salvar(S);
+    }
+    var y = window.scrollY; render(); window.scrollTo(0, y);
+  });
   function metaRow(m, d, M, map){
       var st = M[m.id] || {}, links = m.tec ? (m.tec.links || [m.tec]) : [];
       var a = +st.a || 0, e = +st.e || 0, b = +st.b || 0, t = a + e + b;
@@ -253,7 +291,7 @@
         + '<div class="main"><div class="t">' + esc(m.assunto) + '</div><div class="s">' + info + '</div></div><span class="seta" aria-hidden="true"></span></summary>'
         + '<div class="mbody"><div class="acoes">' + tec + (LEIMETAS[m.id] ? '<a class="btn sm" href="#/lei/' + m.id + '">Ler a lei seca</a>' : '') + '<a class="btn sm" href="#/estudo/' + d.n + '">Resumo e anotações</a></div>'
         + audiosMeta(m.id)
-        + '<div class="campos">' + campo('m', m.id, 'a', 'Acertos', st.a) + campo('m', m.id, 'e', 'Erros', st.e) + campo('m', m.id, 'b', 'Em branco', st.b) + '</div></div></details>';
+        + blocoQuestoes(m.id, st) + '</div></details>';
   }
   function extrasDia(d, S){
     var extra = '';
