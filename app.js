@@ -748,6 +748,12 @@
       var tp = TIPOS_ERRO[x.tipo] || [x.tipo, ''];
       var tab = '';
       if(x.tabela && x.tabela.colunas){ tab = '<div class="er-tab"><table><thead><tr>' + x.tabela.colunas.map(function(c){ return '<th>' + mdSimples(String(c)) + '</th>'; }).join('') + '</tr></thead><tbody>' + (x.tabela.linhas || []).map(function(l){ return '<tr>' + l.map(function(c){ return '<td>' + mdSimples(String(c)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; }
+      if(!previa) return '<details class="card er' + (x.revisado ? ' rev' : '') + '" id="er_' + x.id + '"><summary><div class="er-s"><div class="meta-h">' + '<span class="tag ' + tp[1] + '">' + tp[0] + '</span><span class="tag">' + esc(x.materia) + '</span>'
+        + (x.vezes_errado > 1 ? '<span class="tag warn num">errou ' + x.vezes_errado + '×</span>' : '') + (x.conferir ? '<span class="tag warn">Conferir na lei</span>' : '') + (x.revisado ? '<span class="tag ok">Revisado</span>' : '') + '</div>'
+        + '<h3>' + esc(x.tema) + '</h3>' + (x.dispositivo ? '<div class="s">' + mdSimples(x.dispositivo) + '</div>' : '') + '</div><span class="seta" aria-hidden="true"></span></summary><div class="er-corpo">'
+        + campos.filter(function(c){ return x[c[0]] && c[0] !== 'dispositivo'; }).map(function(c){ return '<div class="er-c' + (c[0] === 'pegadinha' ? ' peg' : '') + '"><div class="er-l">' + c[1] + '</div><div>' + mdSimples(x[c[0]]) + '</div></div>'; }).join('')
+        + tab + '<div class="meta-f"><span class="s">' + (x.fonte ? esc(x.fonte) + ' · ' : '') + 'atualizado em ' + new Date(x.atualizado_em).toLocaleDateString('pt-BR') + '</span>'
+        + '<label class="chk"><input type="checkbox" data-revisado="' + x.id + '"' + (x.revisado ? ' checked' : '') + '> Revisado</label></div></div></details>';
       return '<article class="card er' + (x.revisado ? ' rev' : '') + '"><div class="meta-h"><span class="tag ' + tp[1] + '">' + tp[0] + '</span><span class="tag">' + esc(x.materia) + '</span>'
         + (x.vezes_errado > 1 ? '<span class="tag warn num">errou ' + x.vezes_errado + '×</span>' : '') + (x.conferir ? '<span class="tag warn">Conferir na lei</span>' : '') + '</div>'
         + '<h3>' + esc(x.tema) + '</h3>'
@@ -860,7 +866,7 @@
   document.addEventListener('change', function(ev){
     var el = ev.target; if(!el.hasAttribute || !el.hasAttribute('data-revisado')) return;
     var id = el.getAttribute('data-revisado'), v = el.checked, reg = (ERROS || []).filter(function(x){ return x.id === id; })[0];
-    if(reg) reg.revisado = v; el.closest('.er').classList.toggle('rev', v);
+    if(reg) reg.revisado = v; reRender();
     rest('registros?id=eq.' + encodeURIComponent(id), { method:'PATCH', prefer:'return=minimal', body: JSON.stringify({ revisado: v }) })
       .catch(function(){ el.checked = !v; if(reg) reg.revisado = !v; mostrarDica('Não consegui salvar. Tente de novo.'); });
   });

@@ -339,3 +339,10 @@ body.tt-aberto .tt-fab{display:none}
 .er-prev{display:block;max-width:100%;max-height:220px;border:1px solid var(--line);border-radius:8px;margin-top:8px}
 .aviso{background:#fffbeb;color:#92400e;border-radius:8px;padding:10px 12px;font-size:14px;margin:8px 0}
 .er-form .er{margin-top:12px;border-color:var(--brand-50)}
+details.er > summary{list-style:none;display:flex;align-items:center;gap:12px;cursor:pointer}
+details.er > summary::-webkit-details-marker{display:none}
+.er-s{flex:1;min-width:0}
+details.er h3{margin:8px 0 2px}
+details.er[open] > summary .seta{transform:rotate(-135deg);margin-bottom:-4px}
+.er-corpo{margin-top:12px}
+.er-lista .er{padding:16px 20px}
