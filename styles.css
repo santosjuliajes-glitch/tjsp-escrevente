@@ -346,3 +346,20 @@ details.er h3{margin:8px 0 2px}
 details.er[open] > summary .seta{transform:rotate(-135deg);margin-bottom:-4px}
 .er-corpo{margin-top:12px}
 .er-lista .er{padding:16px 20px}
+/* Revisar caderno */
+.seg{display:inline-flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;margin-bottom:16px}
+.seg button{height:34px;padding:0 16px;border:0;border-radius:8px;background:none;font:500 14px inherit;font-family:inherit;color:var(--muted);cursor:pointer}
+.seg button.on{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(15,23,42,.08)}
+.rv-top{display:flex;justify-content:space-between;align-items:center}
+.rv-tema{margin:16px 0 6px}
+.rv-enun{font-size:16px;line-height:1.6;margin-bottom:14px}
+.rv-alts{display:flex;flex-direction:column;gap:8px}
+.rv-alt{display:flex;gap:12px;align-items:flex-start;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;font:15px/1.5 inherit;font-family:inherit;color:var(--text);cursor:pointer}
+.rv-alt b{flex:none;width:24px;height:24px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:13px}
+.rv-alt:hover:not([disabled]){border-color:var(--brand)}
+.rv-alt.certa{border-color:var(--ok);background:#f0fdf4}.rv-alt.certa b{background:var(--ok);color:#fff}
+.rv-alt.errada{border-color:var(--err);background:#fef2f2}.rv-alt.errada b{background:var(--err);color:#fff}
+.rv-alt[disabled]{cursor:default}
+.rv-fb{margin-top:14px;padding:12px 14px;border-radius:10px;font-size:14px;line-height:1.55}
+.rv-fb.ok{background:#f0fdf4}.rv-fb.err{background:#fef2f2}
+.rv-fim{text-align:center}.rv-fim .val{font-size:40px;font-weight:600;color:var(--brand)}

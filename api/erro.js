@@ -26,7 +26,8 @@ Responda APENAS com um JSON com estas chaves:
  "como_cobra": como a banca pode cobrar de novo (ou null),
  "tabela": {"colunas":[...],"linhas":[[...]]} só se um quadro comparativo ajudar (ou null),
  "fonte": banca/ano/cargo se aparecer na questão (ou null),
- "conferir": true/false}`;
+ "conferir": true/false,
+ "questao": a própria questão transcrita fielmente, para a aluna refazer depois: {"enunciado": texto do enunciado, "alternativas": {"A": "...", "B": "...", ...} (ou {"C": "Certo", "E": "Errado"}), "correta": letra} — ou null se não der para transcrever}`;
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') { res.status(405).json({ erro: 'metodo' }); return; }
@@ -40,7 +41,7 @@ module.exports = async function handler(req, res) {
     + '\nGabarito informado: ' + (String(b.correta || '').slice(0, 200) || 'não informado')
     + (b.obs ? '\nObservação da aluna: ' + String(b.obs).slice(0, 1500) : '');
   const conteudo = imagem ? [{ type: 'text', text: pedido }, { type: 'image_url', image_url: { url: imagem } }] : pedido;
-  const r = await gemini([{ role: 'system', content: SISTEMA }, { role: 'user', content: conteudo }], { response_format: { type: 'json_object' }, max_tokens: 1500 });
+  const r = await gemini([{ role: 'system', content: SISTEMA }, { role: 'user', content: conteudo }], { response_format: { type: 'json_object' }, max_tokens: 2500 });
   if (r.erro) { res.status(r.erro === 'limite' ? 429 : 502).json({ erro: r.erro, detalhe: r.detalhe }); return; }
   let reg;
   try { reg = JSON.parse(String(r.texto).replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch (e) { res.status(502).json({ erro: 'formato' }); return; }

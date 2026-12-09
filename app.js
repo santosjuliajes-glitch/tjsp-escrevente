@@ -826,12 +826,12 @@
     if(a === 'salvar'){
       var p = erForm.previa, d = erForm.dup, req;
       erForm.ocupado = true; reRender();
-      var campos = { dispositivo:p.dispositivo || null, letra_da_lei:p.letra_da_lei || null, o_que_saber:p.o_que_saber || null, pegadinha:p.pegadinha || null, jurisprudencia:p.jurisprudencia || null, como_cobra:p.como_cobra || null, tabela:(p.tabela && p.tabela.colunas) ? p.tabela : null, fonte:p.fonte || null, conferir:!!p.conferir };
+      var campos = { dispositivo:p.dispositivo || null, letra_da_lei:p.letra_da_lei || null, o_que_saber:p.o_que_saber || null, pegadinha:p.pegadinha || null, jurisprudencia:p.jurisprudencia || null, como_cobra:p.como_cobra || null, tabela:(p.tabela && p.tabela.colunas) ? p.tabela : null, fonte:p.fonte || null, conferir:!!p.conferir, questao: questaoValida(p.questao) ? p.questao : null };
       if(d){
         var junta = function(velho, novo){ if(!novo) return velho || null; if(!velho) return novo; return velho.indexOf(novo) >= 0 ? velho : velho + '\n' + novo; };
         var upd = { o_que_saber: junta(d.o_que_saber, campos.o_que_saber), pegadinha: junta(d.pegadinha, campos.pegadinha), como_cobra: junta(d.como_cobra, campos.como_cobra),
           dispositivo: d.dispositivo || campos.dispositivo, letra_da_lei: d.letra_da_lei || campos.letra_da_lei, jurisprudencia: d.jurisprudencia || campos.jurisprudencia,
-          tabela: d.tabela || campos.tabela, fonte: junta(d.fonte, campos.fonte), conferir: !!(d.conferir || campos.conferir),
+          tabela: d.tabela || campos.tabela, questao: questaoValida(d.questao) ? d.questao : campos.questao, fonte: junta(d.fonte, campos.fonte), conferir: !!(d.conferir || campos.conferir),
           vezes_errado: (d.vezes_errado || 1) + 1, tipo: 'erro_recorrente', revisado: false, atualizado_em: new Date().toISOString() };
         req = rest('registros?id=eq.' + encodeURIComponent(d.id), { method:'PATCH', prefer:'return=minimal', body: JSON.stringify(upd) });
       } else {
@@ -854,7 +854,13 @@
     var cards = lista.map(function(x){ return cardErro(x); }).join('');
     if(!daPessoa.length) cards = '<div class="card empty"><div class="t">Caderno vazio</div><div>Mande no chat do Claude as questões que ' + (errosDe === minhaPessoa() ? 'você errou' : errosDe + ' errou') + ' e elas aparecem aqui, organizadas por matéria.</div></div>';
     else if(!lista.length) cards = '<div class="card empty"><div class="t">Nada com esse filtro</div></div>';
-    return cabecalho(r) + formErro() + abas + chips + '<div class="er-lista">' + cards + '</div>';
+    var modos = '<div class="seg"><button class="' + (errosModo === 'caderno' ? 'on' : '') + '" data-ermodo="caderno">Caderno</button><button class="' + (errosModo === 'revisar' ? 'on' : '') + '" data-ermodo="revisar">Revisar</button></div>';
+    if(errosModo === 'revisar'){
+      var meus = ERROS.filter(function(x){ return x.pessoa === minhaPessoa(); }), mm = []; meus.forEach(function(x){ if(mm.indexOf(x.materia) < 0) mm.push(x.materia); }); mm.sort();
+      var ch = rev ? '' : '<div class="chips">' + [''].concat(mm).map(function(c){ return '<button class="chip' + (errosMat === c ? ' on' : '') + '" data-errosmat="' + esc(c) + '">' + (c || 'Todas') + '</button>'; }).join('') + '<button class="chip' + (errosPend ? ' on' : '') + '" data-errospend="1">Só não revisados</button></div>';
+      return cabecalho(r) + modos + ch + telaRevisar();
+    }
+    return cabecalho(r) + modos + formErro() + abas + chips + '<div class="er-lista">' + cards + '</div>';
   }
   document.addEventListener('click', function(ev){
     var b = ev.target.closest && ev.target.closest('[data-errosde],[data-errosmat],[data-errospend]'); if(!b) return;
@@ -869,6 +875,74 @@
     if(reg) reg.revisado = v; reRender();
     rest('registros?id=eq.' + encodeURIComponent(id), { method:'PATCH', prefer:'return=minimal', body: JSON.stringify({ revisado: v }) })
       .catch(function(){ el.checked = !v; if(reg) reg.revisado = !v; mostrarDica('Não consegui salvar. Tente de novo.'); });
+  });
+
+  // ---------- Revisar o caderno (refazer as questões) ----------
+  var errosModo = 'caderno', rev = null;
+  function questaoValida(q){ return q && q.enunciado && q.alternativas && q.correta && q.alternativas[q.correta]; }
+  function revPool(){ var eu = minhaPessoa(); return (ERROS || []).filter(function(x){ return x.pessoa === eu && (!errosMat || x.materia === errosMat) && (!errosPend || !x.revisado); }); }
+  function iniciarRev(){
+    var pool = revPool().slice(); for(var i = pool.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)); var t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+    rev = { lista: pool.slice(0, 10), i: 0, acertos: 0, q: null, escolha: null, carregando: false, msg: '' };
+    carregarQuestao(false);
+  }
+  function carregarQuestao(nova){
+    var x = rev.lista[rev.i]; rev.escolha = null; rev.msg = '';
+    if(!nova && questaoValida(x.questao)){ rev.q = { enunciado: x.questao.enunciado, alternativas: x.questao.alternativas, correta: x.questao.correta, explicacao: null, origem: 'original' }; reRender(); return; }
+    rev.q = null; rev.carregando = true; reRender();
+    token().then(function(t){ return fetch('/api/quiz', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + t }, body: JSON.stringify({ registro: x }) }); })
+      .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw j; return j; }); })
+      .then(function(j){ rev.q = j.questao; rev.q.origem = 'nova'; rev.carregando = false; reRender(); })
+      .catch(function(e){ rev.carregando = false; rev.msg = (e && e.erro === 'limite') ? 'Limite grátis atingido por agora. Tente mais tarde.' : 'Não consegui montar a questão. Tente de novo.'; reRender(); });
+  }
+  function responderRev(letra){
+    if(rev.escolha) return; var x = rev.lista[rev.i], certo = letra === rev.q.correta; rev.escolha = letra;
+    var upd = certo ? { revisado: true } : { revisado: false, vezes_errado: (x.vezes_errado || 1) + 1, tipo: 'erro_recorrente', atualizado_em: new Date().toISOString() };
+    if(certo) rev.acertos++;
+    Object.assign(x, upd);
+    rest('registros?id=eq.' + encodeURIComponent(x.id), { method:'PATCH', prefer:'return=minimal', body: JSON.stringify(upd) }).catch(function(){ mostrarDica('Não consegui salvar o resultado desta questão.'); });
+    reRender();
+  }
+  function telaRevisar(){
+    var pool = revPool();
+    if(!rev){
+      return '<div class="card"><h2>Revisar meu caderno</h2><p class="s" style="margin:0 0 12px">O site refaz as questões que você errou: a própria questão, quando ela foi registrada pelo site, ou uma questão nova sobre o mesmo ponto. Acertou, o erro vira <b>revisado</b>; errou de novo, soma <b>errou mais 1×</b>.</p>'
+        + (pool.length ? '<button class="btn primary" data-rv="comecar">Começar · ' + Math.min(10, pool.length) + (Math.min(10, pool.length) === 1 ? ' questão' : ' questões') + '</button>' : '<div class="s">Nenhum erro seu com esse filtro.</div>') + '</div>';
+    }
+    var n = rev.lista.length;
+    if(rev.i >= n){
+      return '<div class="card rv-fim"><h2>Revisão concluída</h2><div class="val num">' + rev.acertos + ' de ' + n + '</div><div class="s">acertos</div>'
+        + '<div class="acoes" style="margin-top:16px;justify-content:center"><button class="btn primary" data-rv="comecar">Revisar de novo</button><button class="btn" data-rv="sair">Voltar ao caderno</button></div></div>';
+    }
+    var x = rev.lista[rev.i], q = rev.q;
+    var topo = '<div class="rv-top"><span class="s num">Questão ' + (rev.i + 1) + ' de ' + n + '</span><span class="tag">' + esc(x.materia) + '</span></div><div class="bar"><i style="width:' + Math.round(rev.i * 100 / n) + '%"></i></div>';
+    if(rev.carregando || !q) return '<div class="card">' + topo + '<div class="empty">' + (rev.msg ? esc(rev.msg) + '<div style="margin-top:12px"><button class="btn" data-rv="tentar">Tentar de novo</button> <button class="btn" data-rv="pular">Pular</button></div>' : 'Montando a questão…') + '</div></div>';
+    var alts = Object.keys(q.alternativas).sort().map(function(l){
+      var cls = ''; if(rev.escolha){ if(l === q.correta) cls = ' certa'; else if(l === rev.escolha) cls = ' errada'; }
+      return '<button class="rv-alt' + cls + '" data-rvalt="' + esc(l) + '"' + (rev.escolha ? ' disabled' : '') + '><b>' + esc(l) + '</b><span>' + mdSimples(String(q.alternativas[l])) + '</span></button>';
+    }).join('');
+    var fb = '';
+    if(rev.escolha){
+      var certo = rev.escolha === q.correta;
+      fb = '<div class="rv-fb ' + (certo ? 'ok' : 'err') + '"><b>' + (certo ? 'Acertou.' : 'Errou. A correta é ' + esc(q.correta) + '.') + '</b>'
+        + (q.explicacao ? '<div>' + mdSimples(q.explicacao) + '</div>' : '')
+        + (x.pegadinha ? '<div class="er-l" style="margin-top:8px">Pegadinha</div><div>' + mdSimples(x.pegadinha) + '</div>' : '')
+        + (!certo && x.o_que_saber ? '<div class="er-l" style="margin-top:8px">O que saber</div><div>' + mdSimples(x.o_que_saber) + '</div>' : '') + '</div>'
+        + '<div class="acoes" style="margin-top:12px"><button class="btn primary" data-rv="proxima">' + (rev.i + 1 < n ? 'Próxima' : 'Ver resultado') + '</button></div>';
+    }
+    return '<div class="card">' + topo + '<div class="rv-tema s">' + esc(x.tema) + (q.origem === 'original' ? ' · questão original' : ' · questão nova') + '</div>'
+      + '<div class="rv-enun">' + mdSimples(String(q.enunciado)) + '</div><div class="rv-alts">' + alts + '</div>' + fb
+      + (!rev.escolha ? '<div class="acoes" style="margin-top:12px"><button class="btn sm" data-rv="variar">Outra questão sobre isso</button><button class="btn sm" data-rv="pular">Pular</button><button class="btn sm" data-rv="sair">Encerrar</button></div>' : '') + '</div>';
+  }
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('[data-rv],[data-rvalt],[data-ermodo]'); if(!b) return;
+    if(b.hasAttribute('data-ermodo')){ errosModo = b.getAttribute('data-ermodo'); rev = null; reRender(); return; }
+    if(b.hasAttribute('data-rvalt')){ responderRev(b.getAttribute('data-rvalt')); return; }
+    var a = b.getAttribute('data-rv');
+    if(a === 'comecar') iniciarRev();
+    else if(a === 'proxima' || a === 'pular'){ rev.i++; if(rev.i < rev.lista.length) carregarQuestao(false); else reRender(); }
+    else if(a === 'variar' || a === 'tentar') carregarQuestao(a === 'variar');
+    else if(a === 'sair'){ rev = null; errosModo = 'caderno'; ERROS = null; render(); }
   });
 
   // salvar a partir das páginas novas (mesmo formato do planner)
