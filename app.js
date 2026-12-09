@@ -753,7 +753,7 @@
         + '<h3>' + esc(x.tema) + '</h3>' + (x.dispositivo ? '<div class="s">' + mdSimples(x.dispositivo) + '</div>' : '') + '</div><span class="seta" aria-hidden="true"></span></summary><div class="er-corpo">'
         + campos.filter(function(c){ return x[c[0]] && c[0] !== 'dispositivo'; }).map(function(c){ return '<div class="er-c' + (c[0] === 'pegadinha' ? ' peg' : '') + '"><div class="er-l">' + c[1] + '</div><div>' + mdSimples(x[c[0]]) + '</div></div>'; }).join('')
         + tab + '<div class="meta-f"><span class="s">' + (x.fonte ? esc(x.fonte) + ' · ' : '') + 'atualizado em ' + new Date(x.atualizado_em).toLocaleDateString('pt-BR') + '</span>'
-        + '<label class="chk"><input type="checkbox" data-revisado="' + x.id + '"' + (x.revisado ? ' checked' : '') + '> Revisado</label></div></div></details>';
+        + '<span class="er-acoes">' + (x.pessoa === minhaPessoa() ? '<button class="btn sm ghost" data-tirar="' + x.id + '">' + (tirarPend === x.id ? 'Confirmar: tirar do caderno' : 'Tirar do caderno') + '</button>' : '') + '<label class="chk"><input type="checkbox" data-revisado="' + x.id + '"' + (x.revisado ? ' checked' : '') + '> Revisado</label></span></div></div></details>';
       return '<article class="card er' + (x.revisado ? ' rev' : '') + '"><div class="meta-h"><span class="tag ' + tp[1] + '">' + tp[0] + '</span><span class="tag">' + esc(x.materia) + '</span>'
         + (x.vezes_errado > 1 ? '<span class="tag warn num">errou ' + x.vezes_errado + '×</span>' : '') + (x.conferir ? '<span class="tag warn">Conferir na lei</span>' : '') + '</div>'
         + '<h3>' + esc(x.tema) + '</h3>'
@@ -761,6 +761,29 @@
         + tab + '<div class="meta-f"><span class="s">' + (x.fonte ? esc(x.fonte) + ' · ' : '') + (x.atualizado_em ? 'atualizado em ' + new Date(x.atualizado_em).toLocaleDateString('pt-BR') : 'prévia') + '</span>'
         + (previa ? '<span class="tag brand">Gabarito: ' + esc(x.gabarito || '?') + '</span></div></article>' : '<label class="chk"><input type="checkbox" data-revisado="' + x.id + '"' + (x.revisado ? ' checked' : '') + '> Revisado</label></div></article>');
   }
+  var tirarPend = null, tirarTimer = null, ultimoTirado = null;
+  function marcarRemovido(id, v){
+    return rest('registros?id=eq.' + encodeURIComponent(id), { method:'PATCH', prefer:'return=minimal', body: JSON.stringify({ removido: v }) });
+  }
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('[data-tirar],[data-desfazer]'); if(!b) return;
+    ev.preventDefault();
+    if(b.hasAttribute('data-desfazer')){
+      var x0 = ultimoTirado; if(!x0) return; ultimoTirado = null; var dd = $('desfazer'); if(dd) dd.remove();
+      marcarRemovido(x0.id, false).then(function(){ ERROS.push(x0); ERROS.sort(function(a, b){ return a.atualizado_em < b.atualizado_em ? 1 : -1; }); reRender(); }).catch(function(){ mostrarDica('Não consegui desfazer.'); });
+      return;
+    }
+    var id = b.getAttribute('data-tirar');
+    if(tirarPend !== id){ tirarPend = id; clearTimeout(tirarTimer); tirarTimer = setTimeout(function(){ tirarPend = null; if(rotaAtual() === 'erros') reRender(); }, 4000); reRender(); return; }
+    tirarPend = null; clearTimeout(tirarTimer);
+    var x = (ERROS || []).filter(function(r){ return r.id === id; })[0];
+    marcarRemovido(id, true).then(function(){
+      ERROS = ERROS.filter(function(r){ return r.id !== id; }); ultimoTirado = x; reRender();
+      var d = $('desfazer'); if(d) d.remove(); d = document.createElement('div'); d.id = 'desfazer'; d.className = 'dica-t';
+      d.innerHTML = 'Tirado do caderno. <button class="lnk" data-desfazer="1">Desfazer</button>'; document.body.appendChild(d);
+      setTimeout(function(){ if(d.parentNode) d.remove(); }, 6000);
+    }).catch(function(){ mostrarDica('Não consegui tirar. Tente de novo.'); });
+  });
   var erForm = { aberto:false, img:null, previa:null, dup:null, outra:null, ocupado:false, msg:'' };
   function formErro(){
     var eu = minhaPessoa();
@@ -842,7 +865,7 @@
     }
   });
   function paginaErros(r){
-    if(!ERROS){ rest('registros?select=*&order=atualizado_em.desc').then(function(j){ ERROS = j || []; if(rotaAtual() === 'erros') render(); }).catch(function(){ ERROS = []; if(rotaAtual() === 'erros') render(); }); return cabecalho(r) + '<div class="card empty">Carregando…</div>'; }
+    if(!ERROS){ rest('registros?select=*&removido=eq.false&order=atualizado_em.desc').then(function(j){ ERROS = j || []; if(rotaAtual() === 'erros') render(); }).catch(function(){ ERROS = []; if(rotaAtual() === 'erros') render(); }); return cabecalho(r) + '<div class="card empty">Carregando…</div>'; }
     errosDe = errosDe || minhaPessoa();
     var daPessoa = ERROS.filter(function(x){ return x.pessoa === errosDe; });
     var mats = []; daPessoa.forEach(function(x){ if(mats.indexOf(x.materia) < 0) mats.push(x.materia); }); mats.sort();

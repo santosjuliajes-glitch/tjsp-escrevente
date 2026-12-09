@@ -363,3 +363,6 @@ details.er[open] > summary .seta{transform:rotate(-135deg);margin-bottom:-4px}
 .rv-fb{margin-top:14px;padding:12px 14px;border-radius:10px;font-size:14px;line-height:1.55}
 .rv-fb.ok{background:#f0fdf4}.rv-fb.err{background:#fef2f2}
 .rv-fim{text-align:center}.rv-fim .val{font-size:40px;font-weight:600;color:var(--brand)}
+.er-acoes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.er-acoes .btn.ghost{color:var(--err)}
+.dica-t .lnk{background:none;border:0;color:#fda4af;font:600 14px inherit;font-family:inherit;text-decoration:underline;cursor:pointer;margin-left:6px}
