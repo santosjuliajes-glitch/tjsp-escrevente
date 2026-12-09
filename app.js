@@ -742,6 +742,99 @@
   var ERROS = null, errosDe = null, errosMat = '', errosPend = false;
   var TIPOS_ERRO = { erro_recorrente:['Erro recorrente','warn'], pegadinha:['Pegadinha','brand'], letra_da_lei:['Letra da lei','ok'] };
   function minhaPessoa(){ var e = ((TJ.sessao && TJ.sessao.email) || '').toLowerCase(); return e.indexOf('marianne') === 0 ? 'Marianne' : 'Julia'; }
+  var CAMPOS_ERRO = [['dispositivo','Dispositivo'],['letra_da_lei','Letra da lei'],['o_que_saber','O que preciso saber'],['pegadinha','Atenção à pegadinha'],['jurisprudencia','Jurisprudência / súmula'],['como_cobra','Como a banca pode cobrar']];
+  function cardErro(x, previa){
+    var campos = CAMPOS_ERRO;
+      var tp = TIPOS_ERRO[x.tipo] || [x.tipo, ''];
+      var tab = '';
+      if(x.tabela && x.tabela.colunas){ tab = '<div class="er-tab"><table><thead><tr>' + x.tabela.colunas.map(function(c){ return '<th>' + mdSimples(String(c)) + '</th>'; }).join('') + '</tr></thead><tbody>' + (x.tabela.linhas || []).map(function(l){ return '<tr>' + l.map(function(c){ return '<td>' + mdSimples(String(c)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; }
+      return '<article class="card er' + (x.revisado ? ' rev' : '') + '"><div class="meta-h"><span class="tag ' + tp[1] + '">' + tp[0] + '</span><span class="tag">' + esc(x.materia) + '</span>'
+        + (x.vezes_errado > 1 ? '<span class="tag warn num">errou ' + x.vezes_errado + '×</span>' : '') + (x.conferir ? '<span class="tag warn">Conferir na lei</span>' : '') + '</div>'
+        + '<h3>' + esc(x.tema) + '</h3>'
+        + campos.filter(function(c){ return x[c[0]]; }).map(function(c){ return '<div class="er-c' + (c[0] === 'pegadinha' ? ' peg' : '') + '"><div class="er-l">' + c[1] + '</div><div>' + mdSimples(x[c[0]]) + '</div></div>'; }).join('')
+        + tab + '<div class="meta-f"><span class="s">' + (x.fonte ? esc(x.fonte) + ' · ' : '') + (x.atualizado_em ? 'atualizado em ' + new Date(x.atualizado_em).toLocaleDateString('pt-BR') : 'prévia') + '</span>'
+        + (previa ? '<span class="tag brand">Gabarito: ' + esc(x.gabarito || '?') + '</span></div></article>' : '<label class="chk"><input type="checkbox" data-revisado="' + x.id + '"' + (x.revisado ? ' checked' : '') + '> Revisado</label></div></article>');
+  }
+  var erForm = { aberto:false, img:null, previa:null, dup:null, outra:null, ocupado:false, msg:'' };
+  function formErro(){
+    var eu = minhaPessoa();
+    if(!erForm.aberto) return '<div style="margin-bottom:16px"><button class="btn primary" data-er="abrir">+ Registrar erro</button></div>';
+    if(erForm.previa){
+      var p = erForm.previa;
+      return '<div class="card er-form"><h2>Correção</h2>'
+        + (erForm.dup ? '<div class="aviso">Você já tem este assunto no caderno (<b>' + esc(erForm.dup.tema) + '</b>). Ao salvar, eu junto as informações e marco <b>errou ' + ((erForm.dup.vezes_errado || 1) + 1) + '×</b>.</div>' : '')
+        + (erForm.outra ? '<div class="aviso">' + (eu === 'Julia' ? 'A Marianne' : 'A Julia') + ' também já errou este assunto.</div>' : '')
+        + cardErro(p, true)
+        + '<div class="acoes" style="margin-top:12px"><button class="btn primary" data-er="salvar"' + (erForm.ocupado ? ' disabled' : '') + '>Salvar no caderno de ' + eu + '</button><button class="btn" data-er="descartar">Descartar</button></div>'
+        + (erForm.msg ? '<div class="msg erro">' + esc(erForm.msg) + '</div>' : '') + '</div>';
+    }
+    return '<div class="card er-form"><h2>Registrar erro</h2><p class="s" style="margin:0 0 12px">Cole a questão ou mande um print. A correção sai pronta e vai para o caderno de <b>' + eu + '</b>.</p>'
+      + '<label class="f"><span>Questão (enunciado e alternativas)</span><textarea id="erTexto" rows="5" placeholder="Cole aqui o texto da questão…"></textarea></label>'
+      + '<label class="f" style="margin-top:10px"><span>Ou um print da questão</span><input type="file" id="erImg" accept="image/*"></label>'
+      + (erForm.img ? '<img class="er-prev" src="' + erForm.img + '" alt="Print da questão">' : '')
+      + '<div class="campos" style="grid-template-columns:1fr 1fr;max-width:420px"><label class="f"><span>Marquei</span><input id="erMarcada" placeholder="ex.: C"></label><label class="f"><span>Gabarito (se souber)</span><input id="erCorreta" placeholder="ex.: B"></label></div>'
+      + '<label class="f obs"><span>Observação (opcional)</span><textarea id="erObs" rows="2" placeholder="Comentário do professor, dúvida…"></textarea></label>'
+      + '<div class="acoes" style="margin-top:12px"><button class="btn primary" data-er="corrigir"' + (erForm.ocupado ? ' disabled' : '') + '>' + (erForm.ocupado ? 'Corrigindo…' : 'Corrigir') + '</button><button class="btn" data-er="fechar">Cancelar</button></div>'
+      + (erForm.msg ? '<div class="msg erro">' + esc(erForm.msg) + '</div>' : '') + '</div>';
+  }
+  function normaliza(t){ return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function acharDup(p, pessoa){
+    return (ERROS || []).filter(function(x){ return x.pessoa === pessoa && x.materia === p.materia && ((p.dispositivo && normaliza(x.dispositivo) === normaliza(p.dispositivo)) || normaliza(x.tema) === normaliza(p.tema)); })[0] || null;
+  }
+  function reduzirImagem(file){
+    return new Promise(function(ok, falha){
+      var fr = new FileReader(); fr.onerror = falha;
+      fr.onload = function(){ var im = new Image(); im.onerror = falha; im.onload = function(){
+        var esc2 = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.round(im.width * esc2); c.height = Math.round(im.height * esc2);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.82)); }; im.src = fr.result; };
+      fr.readAsDataURL(file);
+    });
+  }
+  function reRender(){ var y = window.scrollY; render(); window.scrollTo(0, y); }
+  document.addEventListener('change', function(ev){
+    if(ev.target.id !== 'erImg' || !ev.target.files[0]) return;
+    var t = $('erTexto') ? $('erTexto').value : '';
+    reduzirImagem(ev.target.files[0]).then(function(d){ erForm.img = d; erForm.texto = t; reRender(); if($('erTexto')) $('erTexto').value = erForm.texto || ''; })
+      .catch(function(){ erForm.msg = 'Não consegui ler essa imagem.'; reRender(); });
+  });
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('[data-er]'); if(!b) return;
+    var a = b.getAttribute('data-er'), eu = minhaPessoa();
+    if(a === 'abrir'){ erForm = { aberto:true }; reRender(); return; }
+    if(a === 'fechar' || a === 'descartar'){ erForm = { aberto: a === 'descartar' }; reRender(); return; }
+    if(a === 'corrigir'){
+      var texto = ($('erTexto').value || '').trim();
+      if(!texto && !erForm.img){ erForm.msg = 'Cole a questão ou escolha um print.'; reRender(); return; }
+      var dados = { texto: texto, imagem: erForm.img, marcada: $('erMarcada').value, correta: $('erCorreta').value, obs: $('erObs').value };
+      erForm.ocupado = true; erForm.msg = ''; erForm.texto = texto; reRender();
+      token().then(function(t){ return fetch('/api/erro', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + t }, body: JSON.stringify(dados) }); })
+        .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw j; return j; }); })
+        .then(function(j){
+          var p = j.registro; erForm.previa = p; erForm.dup = acharDup(p, eu); erForm.outra = acharDup(p, eu === 'Julia' ? 'Marianne' : 'Julia');
+          erForm.ocupado = false; erForm.msg = ''; reRender();
+        })
+        .catch(function(e){ erForm.ocupado = false; erForm.msg = (e && e.erro === 'limite') ? 'Limite grátis de correções atingido por agora. Tente de novo mais tarde.' : 'Não consegui corrigir agora. Tente de novo.'; reRender(); if($('erTexto')) $('erTexto').value = erForm.texto || ''; });
+      return;
+    }
+    if(a === 'salvar'){
+      var p = erForm.previa, d = erForm.dup, req;
+      erForm.ocupado = true; reRender();
+      var campos = { dispositivo:p.dispositivo || null, letra_da_lei:p.letra_da_lei || null, o_que_saber:p.o_que_saber || null, pegadinha:p.pegadinha || null, jurisprudencia:p.jurisprudencia || null, como_cobra:p.como_cobra || null, tabela:(p.tabela && p.tabela.colunas) ? p.tabela : null, fonte:p.fonte || null, conferir:!!p.conferir };
+      if(d){
+        var junta = function(velho, novo){ if(!novo) return velho || null; if(!velho) return novo; return velho.indexOf(novo) >= 0 ? velho : velho + '\n' + novo; };
+        var upd = { o_que_saber: junta(d.o_que_saber, campos.o_que_saber), pegadinha: junta(d.pegadinha, campos.pegadinha), como_cobra: junta(d.como_cobra, campos.como_cobra),
+          dispositivo: d.dispositivo || campos.dispositivo, letra_da_lei: d.letra_da_lei || campos.letra_da_lei, jurisprudencia: d.jurisprudencia || campos.jurisprudencia,
+          tabela: d.tabela || campos.tabela, fonte: junta(d.fonte, campos.fonte), conferir: !!(d.conferir || campos.conferir),
+          vezes_errado: (d.vezes_errado || 1) + 1, tipo: 'erro_recorrente', revisado: false, atualizado_em: new Date().toISOString() };
+        req = rest('registros?id=eq.' + encodeURIComponent(d.id), { method:'PATCH', prefer:'return=minimal', body: JSON.stringify(upd) });
+      } else {
+        req = rest('registros', { method:'POST', prefer:'return=minimal', body: JSON.stringify(Object.assign({ pessoa: eu, materia: p.materia, tema: p.tema, tipo: p.tipo }, campos)) });
+      }
+      req.then(function(){ ERROS = null; errosDe = eu; errosMat = ''; erForm = { aberto:true }; mostrarDica(d ? 'Registro atualizado no seu caderno.' : 'Erro salvo no seu caderno.'); render(); })
+        .catch(function(){ erForm.ocupado = false; erForm.msg = 'Não consegui salvar. Tente de novo.'; reRender(); });
+    }
+  });
   function paginaErros(r){
     if(!ERROS){ rest('registros?select=*&order=atualizado_em.desc').then(function(j){ ERROS = j || []; if(rotaAtual() === 'erros') render(); }).catch(function(){ ERROS = []; if(rotaAtual() === 'erros') render(); }); return cabecalho(r) + '<div class="card empty">Carregando…</div>'; }
     errosDe = errosDe || minhaPessoa();
@@ -752,21 +845,10 @@
     var abas = '<div class="abas">' + ['Julia','Marianne'].map(function(n){ var c = ERROS.filter(function(x){ return x.pessoa === n; }).length; return '<button class="aba' + (errosDe === n ? ' on' : '') + '" data-errosde="' + n + '">' + n + ' <span class="s num">' + c + '</span></button>'; }).join('') + '</div>';
     var chips = '<div class="chips" style="margin-top:16px">' + [''].concat(mats).map(function(c){ return '<button class="chip' + (errosMat === c ? ' on' : '') + '" data-errosmat="' + esc(c) + '">' + (c || 'Todas') + '</button>'; }).join('')
       + '<button class="chip' + (errosPend ? ' on' : '') + '" data-errospend="1">Só não revisados · ' + pend + '</button></div>';
-    var campos = [['dispositivo','Dispositivo'],['letra_da_lei','Letra da lei'],['o_que_saber','O que preciso saber'],['pegadinha','Atenção à pegadinha'],['jurisprudencia','Jurisprudência / súmula'],['como_cobra','Como a banca pode cobrar']];
-    var cards = lista.map(function(x){
-      var tp = TIPOS_ERRO[x.tipo] || [x.tipo, ''];
-      var tab = '';
-      if(x.tabela && x.tabela.colunas){ tab = '<div class="er-tab"><table><thead><tr>' + x.tabela.colunas.map(function(c){ return '<th>' + mdSimples(String(c)) + '</th>'; }).join('') + '</tr></thead><tbody>' + (x.tabela.linhas || []).map(function(l){ return '<tr>' + l.map(function(c){ return '<td>' + mdSimples(String(c)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; }
-      return '<article class="card er' + (x.revisado ? ' rev' : '') + '"><div class="meta-h"><span class="tag ' + tp[1] + '">' + tp[0] + '</span><span class="tag">' + esc(x.materia) + '</span>'
-        + (x.vezes_errado > 1 ? '<span class="tag warn num">errou ' + x.vezes_errado + '×</span>' : '') + (x.conferir ? '<span class="tag warn">Conferir na lei</span>' : '') + '</div>'
-        + '<h3>' + esc(x.tema) + '</h3>'
-        + campos.filter(function(c){ return x[c[0]]; }).map(function(c){ return '<div class="er-c' + (c[0] === 'pegadinha' ? ' peg' : '') + '"><div class="er-l">' + c[1] + '</div><div>' + mdSimples(x[c[0]]) + '</div></div>'; }).join('')
-        + tab + '<div class="meta-f"><span class="s">' + (x.fonte ? esc(x.fonte) + ' · ' : '') + 'atualizado em ' + new Date(x.atualizado_em).toLocaleDateString('pt-BR') + '</span>'
-        + '<label class="chk"><input type="checkbox" data-revisado="' + x.id + '"' + (x.revisado ? ' checked' : '') + '> Revisado</label></div></article>';
-    }).join('');
+    var cards = lista.map(function(x){ return cardErro(x); }).join('');
     if(!daPessoa.length) cards = '<div class="card empty"><div class="t">Caderno vazio</div><div>Mande no chat do Claude as questões que ' + (errosDe === minhaPessoa() ? 'você errou' : errosDe + ' errou') + ' e elas aparecem aqui, organizadas por matéria.</div></div>';
     else if(!lista.length) cards = '<div class="card empty"><div class="t">Nada com esse filtro</div></div>';
-    return cabecalho(r) + abas + chips + '<div class="er-lista">' + cards + '</div>';
+    return cabecalho(r) + formErro() + abas + chips + '<div class="er-lista">' + cards + '</div>';
   }
   document.addEventListener('click', function(ev){
     var b = ev.target.closest && ev.target.closest('[data-errosde],[data-errosmat],[data-errospend]'); if(!b) return;

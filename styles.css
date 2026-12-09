@@ -334,3 +334,8 @@ body.tt-aberto .tt-fab{display:none}
 .er-tab th,.er-tab td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 .er-tab th{background:var(--bg)}
 @media (max-width:860px){.er-c{grid-template-columns:1fr;gap:2px}}
+.er-form{margin-bottom:16px}
+.er-form h2{margin-bottom:4px}
+.er-prev{display:block;max-width:100%;max-height:220px;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+.aviso{background:#fffbeb;color:#92400e;border-radius:8px;padding:10px 12px;font-size:14px;margin:8px 0}
+.er-form .er{margin-top:12px;border-color:var(--brand-50)}
