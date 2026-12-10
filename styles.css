@@ -380,3 +380,9 @@ details.er[open] > summary .seta{transform:rotate(-135deg);margin-bottom:-4px}
 .qh .la{position:static}
 .qh .la.conf{width:auto;padding:0 6px;color:var(--err);font-size:12px}
 @media (max-width:860px){.qform{grid-template-columns:1fr 1fr 1fr}.qform .btn{grid-column:1/-1}}
+.rq-dia{padding:10px 0;border-top:1px solid var(--line)}
+.rq-dia:first-of-type{border-top:0}
+.rq-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+.rq{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:6px 0;text-decoration:none;color:inherit;font-size:13px}
+.rq .s{grid-column:1/-1}
+.rq-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

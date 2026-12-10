@@ -290,14 +290,15 @@
   // registros de questões: vários por dia, nada se perde (S.m[id].log)
   function fmtPct(a, t){ return t ? Math.round(a * 100 / t) + '%' : '–'; }
   function blocoQuestoes(id, st){
-    var log = st.log || ((st.a || st.e || st.b) ? [{ t:null, a:+st.a || 0, e:+st.e || 0, b:+st.b || 0 }] : []);
+    var Hh = ((lerS().h || {})[id]) || [];
+    var log = st.log || (Hh.length ? Hh.map(function(r){ return { t: r.d ? r.d + 'T12:00:00' : null, a: +r.c || 0, e: Math.max(0, (+r.f || 0) - (+r.c || 0)), b: 0, antigo: 1 }; }) : ((st.a || st.e || st.b) ? [{ t:null, a:+st.a || 0, e:+st.e || 0, b:+st.b || 0 }] : []));
     var a = +st.a || 0, e = +st.e || 0, b = +st.b || 0, t = a + e + b;
     var hoje = isoHoje(), ah = 0, th = 0;
     log.forEach(function(r){ if(r.t && isoData(new Date(r.t)) === hoje){ ah += r.a; th += r.a + r.e + r.b; } });
     var resumo = t ? '<div class="qtot"><div><b class="num">' + fmtPct(a, t) + '</b><span>de acertos</span></div><div><b class="num">' + t + '</b><span>questões</span></div><div><b class="num">' + a + ' · ' + e + (b ? ' · ' + b : '') + '</b><span>certas · erradas' + (b ? ' · branco' : '') + '</span></div>' + (th ? '<div><b class="num">' + fmtPct(ah, th) + '</b><span>hoje (' + th + ')</span></div>' : '') + '</div>' : '';
     var hist = log.length ? '<div class="qhist">' + log.slice().reverse().map(function(r, k){
-      var i = log.length - 1 - k, tt = r.a + r.e + r.b, quando = r.t ? new Date(r.t).toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit' }) + ' ' + new Date(r.t).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : 'antes';
-      return '<div class="qh"><span class="s">' + quando + '</span><span class="num">' + r.a + ' certas · ' + r.e + ' erradas' + (r.b ? ' · ' + r.b + ' branco' : '') + '</span><b class="num">' + fmtPct(r.a, tt) + '</b><button class="la" data-qdel="' + id + ':' + i + '" title="Apagar este registro" aria-label="Apagar este registro">×</button></div>';
+      var i = log.length - 1 - k, tt = r.a + r.e + r.b, quando = r.t ? new Date(r.t).toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit' }) + (r.antigo ? '' : ' ' + new Date(r.t).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })) : 'antes';
+      return '<div class="qh"><span class="s">' + quando + '</span><span class="num">' + r.a + ' certas · ' + r.e + ' erradas' + (r.b ? ' · ' + r.b + ' branco' : '') + '</span><b class="num">' + fmtPct(r.a, tt) + '</b>' + (r.antigo ? '<span></span>' : '<button class="la" data-qdel="' + id + ':' + i + '" title="Apagar este registro" aria-label="Apagar este registro">×</button>') + '</div>';
     }).join('') + '</div>' : '';
     return '<div class="qreg"><div class="er-l">Registrar questões</div>' + resumo
       + '<div class="qform"><label class="f"><span>Certas</span><input type="number" min="0" inputmode="numeric" data-qf="a"></label><label class="f"><span>Erradas</span><input type="number" min="0" inputmode="numeric" data-qf="e"></label><label class="f"><span>Em branco</span><input type="number" min="0" inputmode="numeric" data-qf="b"></label><button class="btn primary" data-qreg="' + id + '">Registrar</button></div>'
@@ -313,7 +314,7 @@
       ['a','e','b'].forEach(function(k){ v[k] = Math.max(0, parseInt(box.querySelector('[data-qf="' + k + '"]').value, 10) || 0); });
       if(!(v.a + v.e + v.b)){ mostrarDica('Preencha quantas acertou e errou.'); return; }
       var o = S.m[id] = S.m[id] || {};
-      if(!o.log) o.log = (o.a || o.e || o.b) ? [{ t:null, a:+o.a || 0, e:+o.e || 0, b:+o.b || 0 }] : [];
+      if(!o.log){ var Hh2 = ((S.h || {})[id]) || []; o.log = Hh2.length ? Hh2.map(function(r){ return { t: r.d ? r.d + 'T12:00:00' : null, a: +r.c || 0, e: Math.max(0, (+r.f || 0) - (+r.c || 0)), b: 0 }; }) : ((o.a || o.e || o.b) ? [{ t:null, a:+o.a || 0, e:+o.e || 0, b:+o.b || 0 }] : []); }
       o.log.push({ t: new Date().toISOString(), a: v.a, e: v.e, b: v.b });
       somarLog(o); salvar(S); mostrarDica('Registrado: ' + v.a + ' certas, ' + v.e + ' erradas.');
     } else {
@@ -344,6 +345,33 @@
     if(d.simulado) extra += '<div class="xrow"><div class="main"><div class="t">Simulado</div><div class="s">' + esc(d.simulado.tipo) + '</div></div><a class="btn sm" href="#/estudo/' + d.n + '">Lançar resultado</a></div>';
     return extra;
   }
+  // todos os registros de questões, de todas as metas (inclui o "Registrar" do planner antigo)
+  function registrosQuestoes(S){
+    var M = S.m || {}, H = S.h || {}, info = {}, out = [];
+    PLANO.forEach(function(d){ d.metas.forEach(function(m){ info[m.id] = { m:m, d:d }; }); });
+    Object.keys(info).forEach(function(id){
+      var o = M[id] || {}, x = info[id];
+      if(Array.isArray(o.log) && o.log.length){
+        o.log.forEach(function(r){ out.push({ id:id, m:x.m, dia:x.d, quando: r.t ? isoData(new Date(r.t)) : (o.at || x.d.data), hora: r.t ? new Date(r.t).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : '', a:+r.a || 0, e:+r.e || 0, b:+r.b || 0 }); });
+      } else if(Array.isArray(H[id]) && H[id].length){
+        H[id].forEach(function(r){ var c = +r.c || 0, f = +r.f || 0; out.push({ id:id, m:x.m, dia:x.d, quando: r.d || x.d.data, hora:'', a:c, e:Math.max(0, f - c), b:0 }); });
+      } else if(+o.a || +o.e || +o.b){
+        out.push({ id:id, m:x.m, dia:x.d, quando: o.at || x.d.data, hora:'', a:+o.a || 0, e:+o.e || 0, b:+o.b || 0 });
+      }
+    });
+    return out.sort(function(p, q){ return (p.quando + p.hora) < (q.quando + q.hora) ? 1 : -1; });
+  }
+  function blocoRegistrosRecentes(S){
+    var regs = registrosQuestoes(S); if(!regs.length) return '';
+    var dias = {}, ordem = [];
+    regs.forEach(function(r){ if(!dias[r.quando]){ dias[r.quando] = []; ordem.push(r.quando); } dias[r.quando].push(r); });
+    var html = ordem.slice(0, 5).map(function(q){
+      var L = dias[q], A = 0, T = 0; L.forEach(function(r){ A += r.a; T += r.a + r.e + r.b; });
+      return '<div class="rq-dia"><div class="rq-h"><b>' + (q === isoHoje() ? 'Hoje' : dataBR(q)) + '</b><span class="num">' + T + ' questões · ' + fmtPct(A, T) + '</span></div>'
+        + L.map(function(r){ var t = r.a + r.e + r.b; return '<a class="rq" href="#/cronograma"><span class="s">' + esc(r.m.materia) + (r.hora ? ' · ' + r.hora : '') + '</span><span class="rq-t">' + esc(r.m.assunto) + '</span><span class="num">' + r.a + '/' + t + ' · <b>' + fmtPct(r.a, t) + '</b></span></a>'; }).join('') + '</div>';
+    }).join('');
+    return '<div class="card sec"><div class="card-h"><h2>Questões registradas</h2><span class="s num">' + regs.length + ' registros</span></div>' + html + '</div>';
+  }
   function paginaHoje(r){
     var S = lerS(), M = S.m || {}, h = isoHoje(), d = diaAtual();
     var total = 0, feitas = 0, pend = 0;
@@ -372,7 +400,7 @@
       + '<div class="card sec"><div class="card-h"><h2>Metas do dia</h2><span class="s num">' + feitasHoje + ' de ' + d.metas.length + ' concluídas</span></div>'
       + '<div class="mlist">' + metas + extra + '</div>'
       + '<div class="horas-l"><span class="s">Horas estudadas</span><input type="number" step="0.25" min="0" inputmode="decimal" data-k="d" data-id="' + d.n + '" data-f="h" value="' + esc(horas == null ? '' : horas) + '" aria-label="Horas estudadas"></div></div>'
-      + '<div class="card sec"><div class="card-h"><h2>Revisões</h2>' + (revs.length ? '<span class="s num">' + revs.length + ' para hoje</span>' : '') + '</div>' + revHtml + '</div>';
+      + '<div class="card sec"><div class="card-h"><h2>Revisões</h2>' + (revs.length ? '<span class="s num">' + revs.length + ' para hoje</span>' : '') + '</div>' + revHtml + '</div>' + blocoRegistrosRecentes(S);
   }
 
   // ---------- Desempenho ----------
