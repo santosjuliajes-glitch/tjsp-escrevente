@@ -59,17 +59,61 @@
   function status(txt, cor){
     ['tjNuvem','tjNuvemM'].forEach(function(id){ var e = document.getElementById(id); if(e){ e.textContent = txt || ''; e.style.color = cor || ''; } });
   }
+  // ---------- mesclagem (nenhum dado de um aparelho apaga o de outro) ----------
+  function ehObj(x){ return x && typeof x === 'object' && !Array.isArray(x); }
+  function mesclar(a, b){
+    if(ehObj(a) && ehObj(b)){
+      var o = {}; Object.keys(a).forEach(function(k){ o[k] = a[k]; });
+      Object.keys(b).forEach(function(k){ o[k] = (k in a) ? mesclar(a[k], b[k]) : b[k]; });
+      return o;
+    }
+    if(Array.isArray(a) && Array.isArray(b)){
+      var vistos = {}, out = [];
+      a.concat(b).forEach(function(x){ var c = JSON.stringify(x); if(!vistos[c]){ vistos[c] = 1; out.push(x); } });
+      return out;
+    }
+    if(b === undefined || b === null || b === '') return a;
+    return b;
+  }
+  function mesclarProgresso(nuvem, local){
+    var S = mesclar(nuvem || {}, local || {});
+    var M = S.m || {}, Mn = (nuvem || {}).m || {}, Ml = (local || {}).m || {};
+    Object.keys(M).forEach(function(id){
+      var o = M[id], n = Mn[id] || {}, l = Ml[id] || {};
+      if(n.done || l.done){ o.done = true; o.at = o.at || n.at || l.at; }
+      if(Array.isArray(o.log)){
+        var semData = o.log.filter(function(r){ return !r.t; });
+        if(semData.length > 1) o.log = [semData.sort(function(x, y){ return (y.a + y.e) - (x.a + x.e); })[0]].concat(o.log.filter(function(r){ return r.t; }));
+        o.log.sort(function(x, y){ return (x.t || '') < (y.t || '') ? -1 : 1; });
+        var A = 0, E = 0, B = 0; o.log.forEach(function(r){ A += +r.a || 0; E += +r.e || 0; B += +r.b || 0; });
+        o.a = String(A); o.e = String(E); o.b = B ? String(B) : undefined;
+      } else {
+        ['a','e','b'].forEach(function(k){ var x = Math.max(+n[k] || 0, +l[k] || 0); if(x) o[k] = String(x); });
+      }
+    });
+    return S;
+  }
   function enviar(keepalive){
     if(!pendente || enviando) return;
     var dados = pendente; pendente = null; enviando = true;
     var agora = new Date().toISOString();
     status('Salvando…');
-    rest('progresso?on_conflict=user_id', { method:'POST', prefer:'resolution=merge-duplicates,return=minimal', keepalive: keepalive,
-      body: JSON.stringify({ user_id: TJ.sessao.uid, dados: dados, atualizado_em: agora }) })
-      .then(function(){ enviando = false; ultimoSync = agora; if(pendente){ status('Salvando…'); enviar(); } else { status('Salvo'); setTimeout(function(){ if(!pendente && !enviando) status(''); }, 2000); } })
+    var conferir = keepalive ? Promise.resolve(null) : rest('progresso?select=atualizado_em,dados').catch(function(){ return null; });
+    conferir.then(function(rows){
+      var nv = rows && rows[0];
+      if(nv && ultimoSync && new Date(nv.atualizado_em) > new Date(ultimoSync)){
+        dados = mesclarProgresso(nv.dados, dados);
+        try { localStorage.setItem(KEY, JSON.stringify(dados)); } catch(e){}
+        TJ.mesclou = true;
+      }
+      return rest('progresso?on_conflict=user_id', { method:'POST', prefer:'resolution=merge-duplicates,return=minimal', keepalive: keepalive,
+        body: JSON.stringify({ user_id: TJ.sessao.uid, dados: dados, atualizado_em: agora }) });
+    })
+      .then(function(){ enviando = false; ultimoSync = agora; try { localStorage.setItem('tjsp-dono', TJ.sessao.uid); localStorage.removeItem('tjsp-pendente'); } catch(e){} if(TJ.mesclou){ TJ.mesclou = false; if(typeof render === 'function' && TJ.aberto && !document.querySelector('#view input:focus, #view textarea:focus')) try { render(); } catch(e){} } if(pendente){ status('Salvando…'); enviar(); } else { status('Salvo'); setTimeout(function(){ if(!pendente && !enviando) status(''); }, 2000); } })
       .catch(function(){ enviando = false; if(!pendente) pendente = dados; status('Sem conexão — salvo neste aparelho', '#b91c1c'); clearTimeout(timer); timer = setTimeout(function(){ enviar(); }, 15000); });
   }
   window.__nuvem = function(S){
+    try { localStorage.setItem('tjsp-pendente', '1'); localStorage.setItem('tjsp-dono', TJ.sessao && TJ.sessao.uid || ''); } catch(e){}
     try { pendente = JSON.parse(JSON.stringify(S)); } catch(e){ return; }
     status('Salvando…');
     clearTimeout(timer); timer = setTimeout(function(){ enviar(); }, 1200);
@@ -1111,7 +1155,17 @@
       if(!res[0] || !res[0][0]) throw new Error('sem_acesso');
       try { TJ.mapa = (res[2] && res[2][0]) ? JSON.parse(res[2][0].html) : null; } catch(e){ TJ.mapa = null; }
       var prog = res[1];
-      if(prog && prog[0]){ localStorage.setItem(KEY, JSON.stringify(prog[0].dados)); ultimoSync = prog[0].atualizado_em; }
+      if(prog && prog[0]){
+        var localTxt = localStorage.getItem(KEY), dono = localStorage.getItem('tjsp-dono'), local = null;
+        try { local = localTxt ? JSON.parse(localTxt) : null; } catch(e){}
+        var final = prog[0].dados;
+        if(local && dono === TJ.sessao.uid){
+          final = mesclarProgresso(prog[0].dados, local);
+          if(JSON.stringify(final) !== JSON.stringify(prog[0].dados)){ ultimoSync = prog[0].atualizado_em; localStorage.setItem(KEY, JSON.stringify(final)); window.__nuvem(final); }
+        }
+        localStorage.setItem(KEY, JSON.stringify(final)); localStorage.setItem('tjsp-dono', TJ.sessao.uid);
+        ultimoSync = prog[0].atualizado_em;
+      }
       else { var local = localStorage.getItem(KEY); if(local){ try { window.__nuvem(JSON.parse(local)); } catch(e){} } }
       PLANO = res[3]; CAD = res[4];
       TJ.aberto = true;
