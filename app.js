@@ -1329,14 +1329,16 @@
       .then(function(r){ if(!r.ok) throw new Error('ext ' + r.status); return r.text(); })
       .then(function(code){ new w.Function('TJ', 'token', 'SB', 'ANON', 'KEY', code)(TJ, token, SB, ANON, KEY); })
       .catch(function(err){ try { console.error(err); } catch(_){} });
-    if(celular) w.document.addEventListener('click', tecMesmaAba, true);
+    w.document.addEventListener('click', tecMesmaAba, true);
   }
   var celular = /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
-  // no celular, abrir o TEC na mesma aba (em aba nova o TEC dá 403 no celular)
+  // TEC sempre em aba nova (computador e celular); salva antes de sair
   function tecMesmaAba(ev){
     var a = ev.target && ev.target.closest && ev.target.closest('a[href*="tecconcursos.com.br"]');
     if(!a) return;
-    ev.preventDefault(); enviar(true); window.top.location.href = a.href;
+    ev.preventDefault(); try { enviar(true); } catch(_){}
+    var w = window.top.open(a.href, '_blank', 'noopener');
+    if(!w) window.top.location.href = a.href;
   }
 
   function abrir(){
@@ -1373,7 +1375,7 @@
       montarNav(); render();
       if(!$('ttFab')){ var fb = document.createElement('button'); fb.id = 'ttFab'; fb.className = 'tt-fab'; fb.setAttribute('data-tt', 'abrir'); fb.setAttribute('aria-label', 'Abrir o tutor'); fb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span>Tutor</span>'; $('app').appendChild(fb); }
       window.addEventListener('hashchange', render);
-      if(celular) document.addEventListener('click', tecMesmaAba, true);
+      document.addEventListener('click', tecMesmaAba, true);
     }).catch(function(e){
       mostrar('telaLogin');
       if(e && e.message === 'sem_acesso') msg('mLogin', 'Esta conta não tem acesso.', 'erro');
