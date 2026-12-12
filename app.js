@@ -1084,7 +1084,12 @@
   // ---------- Estudo Estratégico: só o que mais cai (80/20) ----------
   var INC = null, paretoSel = null, paretoTudo = false, paretoMat = '', timerP = null;
   var NOME_MAT = { POR:'Português', DP:'Penal', PP:'Processo Penal', PC:'Processo Civil', CO:'Constitucional', AD:'Administrativo', LI:'Normas do TJSP', AT:'Atualidades', MA:'Matemática', IN:'Informática', RL:'Raciocínio Lógico' };
-  function carregarInc(){ if(INC) return Promise.resolve(INC); return fetch('/data/incidencia.json').then(function(r){ return r.json(); }).then(function(j){ INC = j; return j; }); }
+  var VIDEOS = {};
+  function carregarInc(){ if(INC) return Promise.resolve(INC); fetch('/data/videos.json').then(function(r){ return r.json(); }).then(function(j){ VIDEOS = j || {}; if(rotaAtual() === 'pareto') reRender(); }).catch(function(){}); return fetch('/data/incidencia.json').then(function(r){ return r.json(); }).then(function(j){ INC = j; return j; }); }
+  function blocoVideos(mat){
+    var L = VIDEOS[mat] || []; if(!L.length) return '';
+    return '<div class="vids">' + L.map(function(v){ return '<a class="vid" href="https://www.youtube.com/watch?v=' + encodeURIComponent(v.id) + '" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/' + encodeURIComponent(v.id) + '/mqdefault.jpg" alt="" loading="lazy"><span><b>' + esc(v.t) + '</b><small>' + esc(v.c) + '</small></span></a>'; }).join('') + '</div>';
+  }
   function rankingPareto(){
     var lista = [];
     Object.keys(INC).forEach(function(mat){
@@ -1146,6 +1151,7 @@
       + '<div class="s">' + pri.length + ' de ' + lista.length + ' assuntos concentram cerca de <b>' + Math.round(espPri) + ' das 70 questões</b> da prova (estimativa).</div>'
       + (agora ? '<button class="btn primary agora" data-par="agora">O que estudar agora?</button>' : '<div class="tag ok">Todos os prioritários dominados</div>') + '</div>'
       + '<div class="chips" style="margin-top:16px">' + [''].concat(mats).map(function(c){ return '<button class="chip' + (paretoMat === c ? ' on' : '') + '" data-parmat="' + c + '">' + (c ? NOME_MAT[c] : 'Todas') + '</button>'; }).join('') + '</div>'
+      + (paretoMat && VIDEOS[paretoMat] ? '<div class="card" style="margin-bottom:12px"><h2 style="margin-bottom:10px">Vídeos de ' + NOME_MAT[paretoMat] + ' no YouTube</h2>' + blocoVideos(paretoMat) + '</div>' : '')
       + '<div class="card par-lista">' + vis.map(function(x){
           var st = statsAssunto(x, S);
           return '<button class="par-i' + (x.prioritario ? '' : ' baixa') + '" data-par="' + x.cod + '"><span class="par-rank num">' + x.rank + '</span><span class="main"><span class="t">' + esc(x.nome) + '</span><span class="s">' + NOME_MAT[x.mat] + ' · caiu ' + x.total + '× em 3 provas · ≈' + x.esperado.toFixed(1).replace('.', ',') + ' por prova</span></span>'
@@ -1194,6 +1200,7 @@
       + sec('Como a banca cobra', '<div>Caiu <b>' + x.total + ' vezes</b> nas 3 provas analisadas (' + x.anos['2018'] + ' em 2018, ' + x.anos['2021'] + ' em 2021, ' + x.anos['2025'] + ' em 2025).</div>'
           + (g ? '<div class="guia"><div class="s">Gerado pelo tutor a partir do resumo e da lei. Confira na lei seca.</div>' + (g.cobra ? lst(g.cobra.map(mdSimples)) : '') + (g.memorizar ? '<div class="er-l" style="margin-top:8px">Para memorizar</div>' + lst(g.memorizar.map(mdSimples)) : '') + '</div>'
               : '<div style="margin-top:8px"><button class="btn sm" data-par="guia">Gerar guia de como a VUNESP cobra (tutor grátis)</button></div>'))
+      + sec('Vídeos no YouTube · ' + NOME_MAT[x.mat], blocoVideos(x.mat))
       + sec('Questões', '<div>Faça pelo menos <b>' + st.rec + ' questões</b>, até passar de 70% de acertos.</div>' + (tecLinks.length ? '<div class="acoes" style="margin-top:8px">' + tecLinks.map(function(l){ return '<a class="btn sm primary" href="' + esc(map[l.url] || l.url) + '" target="_blank" rel="noopener">TEC · ' + esc(l.nome.replace(/^\d+ - /, '')) + '</a>'; }).join('') + '</div><div class="s" style="margin-top:6px">Caderno completo da matéria no TEC. Dentro dele, filtre pelo assunto acima.</div>' : ''))
       + sec('Checklist', '<div class="par-check">' + T.map(function(t){ return '<label class="chk"><input type="checkbox" data-partarefa="' + t[0] + '"' + (feitos[t[0]] ? ' checked' : '') + '> ' + esc(t[1]) + ' <span class="s">· ' + t[2] + ' min</span></label>'; }).join('') + '</div>')
       + '</div>';

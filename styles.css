@@ -413,3 +413,9 @@ details.er[open] > summary .seta{transform:rotate(-135deg);margin-bottom:-4px}
 .agora-link{display:flex;align-items:center;justify-content:space-between;gap:12px;text-decoration:none;color:inherit;border-color:var(--brand)}
 @media (max-width:860px){.pareto-top{grid-template-columns:1fr;gap:12px}.agora{width:100%}.par-i{padding:12px 14px}}
 .par-mais{margin-top:8px}.par-mais summary{cursor:pointer}
+.vids{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.vid{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:inherit;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.vid img{width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--bg);display:block}
+.vid span{padding:0 10px 10px;display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.35}
+.vid small{color:var(--muted)}
+@media (max-width:520px){.vids{grid-template-columns:1fr}}
