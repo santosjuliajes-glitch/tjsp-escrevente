@@ -1337,8 +1337,8 @@
     var a = ev.target && ev.target.closest && ev.target.closest('a[href*="tecconcursos.com.br"]');
     if(!a) return;
     ev.preventDefault(); try { enviar(true); } catch(_){}
-    var w = window.top.open(a.href, '_blank', 'noopener');
-    if(!w) window.top.location.href = a.href;
+    var w = window.top.open(a.href, '_blank');
+    if(w){ try { w.opener = null; } catch(_){} } else window.top.location.href = a.href;
   }
 
   function abrir(){
