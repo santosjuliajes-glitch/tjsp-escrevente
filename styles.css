@@ -386,3 +386,30 @@ details.er[open] > summary .seta{transform:rotate(-135deg);margin-bottom:-4px}
 .rq{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:6px 0;text-decoration:none;color:inherit;font-size:13px}
 .rq .s{grid-column:1/-1}
 .rq-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Só o que mais cai */
+.pareto-top{display:grid;grid-template-columns:200px 1fr auto;gap:20px;align-items:center}
+.pareto-top .val{font-size:28px;font-weight:600}.pareto-top .val small{font-size:14px;color:var(--muted);font-weight:400}
+.agora{height:48px;padding:0 22px;font-size:15px}
+.par-lista{padding:4px 0}
+.par-i{display:flex;align-items:center;gap:14px;width:100%;padding:12px 20px;border:0;border-top:1px solid var(--line);background:none;text-align:left;font-family:inherit;color:var(--text);cursor:pointer}
+.par-i:first-child{border-top:0}
+.par-i:hover{background:var(--bg)}
+.par-i .main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.par-i.baixa{opacity:.6}
+.par-rank{width:28px;height:28px;flex:none;border-radius:50%;background:var(--brand-50);color:var(--brand);font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center}
+.par-i.baixa .par-rank{background:var(--bg);color:var(--muted)}
+.fonte-inc{font-size:12px;line-height:1.5;margin-top:16px}
+.agora-card{border-color:var(--brand);background:var(--brand-50)}
+.agora-card .big{font-size:19px;font-weight:600;margin:4px 0}
+.timer{font-size:22px;font-weight:600;color:var(--brand);min-width:72px}
+.par-det{display:flex;flex-direction:column;gap:4px}
+.par-sec{padding:12px 0;border-top:1px solid var(--line)}.par-sec:first-child{border-top:0;padding-top:0}
+.par-sec h3{font-size:15px;margin:0 0 8px}
+.par-ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.par-res{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.par-res summary{cursor:pointer;font-weight:500}
+.par-check{display:flex;flex-direction:column;gap:10px}
+.guia{margin-top:8px;padding:10px 12px;background:var(--bg);border-radius:10px}
+.agora-link{display:flex;align-items:center;justify-content:space-between;gap:12px;text-decoration:none;color:inherit;border-color:var(--brand)}
+@media (max-width:860px){.pareto-top{grid-template-columns:1fr;gap:12px}.agora{width:100%}.par-i{padding:12px 14px}}
+.par-mais{margin-top:8px}.par-mais summary{cursor:pointer}

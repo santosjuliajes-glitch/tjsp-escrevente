@@ -157,6 +157,7 @@
   // ---------- ícones (Lucide) ----------
   var IC = {
     hoje:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    pareto:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
     cronograma:'<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
     desempenho:'<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     revisoes:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
@@ -177,6 +178,7 @@
 
   var ROTAS = [
     ['hoje','Hoje','Metas do dia e andamento do plano'],
+    ['pareto','Só o que mais cai','Estudo estratégico 80/20'],
     ['cronograma','Cronograma','Plano completo, dia a dia, até a prova'],
     ['desempenho','Desempenho','Acertos por matéria e evolução'],
     ['revisoes','Revisões','Revisões de 24 horas, 7, 15 e 30 dias'],
@@ -205,7 +207,7 @@
   function montarNav(){
     $('navSide').innerHTML = ROTAS.map(function(r){ return navItem(r[0], 'nav-i'); }).join('');
     $('navBottom').innerHTML = NAV_CEL.map(function(r){ return navItem(r, ''); }).join('') + '<a href="#" id="bMais" data-r="mais">' + ic('mais') + '<span>Mais</span></a>';
-    $('sheet').innerHTML = '<div class="grip"></div>' + ['erros','leis','podcasts','revisoes','redacoes','simulados','conta'].map(function(r){ return navItem(r, 'nav-i'); }).join('');
+    $('sheet').innerHTML = '<div class="grip"></div>' + ['pareto','erros','leis','podcasts','revisoes','redacoes','simulados','conta'].map(function(r){ return navItem(r, 'nav-i'); }).join('');
     $('bMais').onclick = function(ev){ ev.preventDefault(); abrirSheet(true); };
     $('sheetBg').onclick = function(){ abrirSheet(false); };
     $('sheet').onclick = function(ev){ if(ev.target.closest('a')) abrirSheet(false); };
@@ -397,6 +399,7 @@
       + '<div class="rs-i"><div class="lbl">Plano</div><div class="v num">' + feitas + '<small> / ' + total + ' metas</small></div></div>'
       + '<div class="rs-i"><div class="lbl">Prova</div><div class="v num">' + dias + '<small> dias</small></div></div>'
       + '<a class="rs-i" href="#/cronograma"><div class="lbl">Pendentes</div><div class="v num"' + (pend ? ' style="color:var(--warn)"' : '') + '>' + pend + '<small> metas</small></div></a></div>'
+      + '<a class="card sec agora-link" href="#/pareto" data-par="agora"><span><b>O que estudar agora?</b><span class="s"> · só o que mais cai, uma tarefa curta por vez</span></span><span class="seta d"></span></a>'
       + '<div class="card sec"><div class="card-h"><h2>Metas do dia</h2><span class="s num">' + feitasHoje + ' de ' + d.metas.length + ' concluídas</span></div>'
       + '<div class="mlist">' + metas + extra + '</div>'
       + '<div class="horas-l"><span class="s">Horas estudadas</span><input type="number" step="0.25" min="0" inputmode="decimal" data-k="d" data-id="' + d.n + '" data-f="h" value="' + esc(horas == null ? '' : horas) + '" aria-label="Horas estudadas"></div></div>'
@@ -1078,6 +1081,166 @@
     else if(a === 'sair'){ rev = null; errosModo = 'caderno'; ERROS = null; render(); }
   });
 
+  // ---------- Estudo Estratégico: só o que mais cai (80/20) ----------
+  var INC = null, paretoSel = null, paretoTudo = false, paretoMat = '', timerP = null;
+  var NOME_MAT = { POR:'Português', DP:'Penal', PP:'Processo Penal', PC:'Processo Civil', CO:'Constitucional', AD:'Administrativo', LI:'Normas do TJSP', AT:'Atualidades', MA:'Matemática', IN:'Informática', RL:'Raciocínio Lógico' };
+  function carregarInc(){ if(INC) return Promise.resolve(INC); return fetch('/data/incidencia.json').then(function(r){ return r.json(); }).then(function(j){ INC = j; return j; }); }
+  function rankingPareto(){
+    var lista = [];
+    Object.keys(INC).forEach(function(mat){
+      var M = INC[mat], soma = 0, q25 = +M.porProva['2025'] || 0;
+      Object.keys(M.assuntos).forEach(function(c){ soma += M.assuntos[c].total; });
+      Object.keys(M.assuntos).forEach(function(c){
+        var a = M.assuntos[c];
+        lista.push({ cod: mat + ':' + c, mat: mat, c: c, nome: a.nome, total: a.total, anos: { '2018': a['2018'] || 0, '2021': a['2021'] || 0, '2025': a['2025'] || 0 }, esperado: soma ? a.total / soma * q25 : 0, metas: [] });
+      });
+    });
+    var porCod = {}; lista.forEach(function(x){ porCod[x.cod] = x; });
+    PLANO.forEach(function(d){ d.metas.forEach(function(m){ var x = porCod[m.mat + ':' + m.cod]; if(x) x.metas.push({ m:m, d:d }); }); });
+    lista.sort(function(p, q){ return q.esperado - p.esperado || q.total - p.total; });
+    var totalEsp = lista.reduce(function(s, x){ return s + x.esperado; }, 0), acum = 0;
+    lista.forEach(function(x, i){ x.rank = i + 1; acum += x.esperado; x.acum = acum / totalEsp; x.prioritario = (acum - x.esperado) / totalEsp < 0.8; });
+    return lista;
+  }
+  function statsAssunto(x, S){
+    var M = S.m || {}, a = 0, e = 0, b = 0, ids = {};
+    x.metas.forEach(function(o){ var st = M[o.m.id] || {}; a += +st.a || 0; e += +st.e || 0; b += +st.b || 0; ids[o.m.id] = 1; });
+    var t = a + e + b, rec = Math.min(60, 20 + Math.round(x.esperado * 10));
+    var revs = revisoesAte(S, isoHoje()).filter(function(r){ return ids[r.m.id]; }).length;
+    var P = ((S.p || {})[x.cod]) || {}, feitas = Object.keys(P.t || {}).filter(function(k){ return P.t[k]; }).length;
+    var nivel = !t && !feitas ? 'Não iniciado' : (t >= rec && a / t >= 0.7 ? 'Dominado' : (t >= 10 && a / t >= 0.6 ? 'Quase lá' : 'Aprendendo'));
+    return { a:a, e:e, b:b, t:t, pct: t ? Math.round(a * 100 / t) : null, rec:rec, revs:revs, nivel:nivel, feitas:feitas, P:P };
+  }
+  function tarefasAssunto(x){
+    var temRes = x.metas.some(function(o){ return RESUMOS && RESUMOS[o.m.id]; });
+    var temLei = x.metas.some(function(o){ return LEIMETAS[o.m.id]; });
+    var temAud = x.metas.some(function(o){ return ((TJ.mapa && TJ.mapa.pod) || {})[o.m.id]; });
+    var T = [];
+    if(temRes) T.push(['res', 'Ler o resumo do assunto', 10]);
+    if(temLei) T.push(['lei', 'Ler os artigos na lei seca', 15]);
+    if(temAud) T.push(['aud', 'Ouvir o áudio (Lei Corrida ou Podcast)', 15]);
+    T.push(['q1', 'Resolver 10 questões no TEC', 20]);
+    T.push(['reg', 'Registrar acertos e erros na meta', 2]);
+    T.push(['err', 'Registrar no Caderno de erros o que errou', 10]);
+    T.push(['q2', 'Resolver mais 10 questões', 20]);
+    T.push(['rev', 'Revisão: refazer as questões que errou', 10]);
+    return T;
+  }
+  function proximaTarefa(x, st){ var T = tarefasAssunto(x), t = (st.P.t || {}); for(var i = 0; i < T.length; i++){ if(!t[T[i][0]]) return T[i]; } return ['mais', 'Resolver mais 10 questões até passar de 70% de acertos', 20]; }
+  function oQueEstudarAgora(lista, S){
+    for(var i = 0; i < lista.length; i++){ var x = lista[i]; if(!x.prioritario) break; if(statsAssunto(x, S).nivel !== 'Dominado') return x; }
+    return null;
+  }
+  var COR_NIVEL = { 'Não iniciado':'', 'Aprendendo':'warn', 'Quase lá':'brand', 'Dominado':'ok' };
+  function paginaPareto(r){
+    if(!INC || !RESUMOS){ Promise.all([carregarInc(), carregarResumos()]).then(function(){ if(rotaAtual() === 'pareto') render(); }); return cabecalho(r) + '<div class="card empty">Carregando…</div>'; }
+    var S = lerS(), lista = rankingPareto();
+    if(paretoSel){ var sx = lista.filter(function(x){ return x.cod === paretoSel; })[0]; if(sx) return detalhePareto(sx, S, lista); paretoSel = null; }
+    var pri = lista.filter(function(x){ return x.prioritario; }), dom = pri.filter(function(x){ return statsAssunto(x, S).nivel === 'Dominado'; }).length;
+    var espPri = pri.reduce(function(s, x){ return s + x.esperado; }, 0), pctPri = pri.length ? Math.round(dom * 100 / pri.length) : 0;
+    var agora = oQueEstudarAgora(lista, S);
+    var mats = []; lista.forEach(function(x){ if(mats.indexOf(x.mat) < 0) mats.push(x.mat); });
+    var vis = lista.filter(function(x){ return (paretoTudo || x.prioritario) && (!paretoMat || x.mat === paretoMat); });
+    return '<div class="page-h"><h1>Só o que mais cai</h1><p>Estudo estratégico 80/20: os assuntos que somam cerca de 80% das questões</p></div>'
+      + '<div class="card pareto-top"><div><div class="lbl s">Prioritários dominados</div><div class="val num">' + dom + '<small> / ' + pri.length + '</small></div><div class="bar"><i style="width:' + pctPri + '%"></i></div></div>'
+      + '<div class="s">' + pri.length + ' de ' + lista.length + ' assuntos concentram cerca de <b>' + Math.round(espPri) + ' das 70 questões</b> da prova (estimativa).</div>'
+      + (agora ? '<button class="btn primary agora" data-par="agora">O que estudar agora?</button>' : '<div class="tag ok">Todos os prioritários dominados</div>') + '</div>'
+      + '<div class="chips" style="margin-top:16px">' + [''].concat(mats).map(function(c){ return '<button class="chip' + (paretoMat === c ? ' on' : '') + '" data-parmat="' + c + '">' + (c ? NOME_MAT[c] : 'Todas') + '</button>'; }).join('') + '</div>'
+      + '<div class="card par-lista">' + vis.map(function(x){
+          var st = statsAssunto(x, S);
+          return '<button class="par-i' + (x.prioritario ? '' : ' baixa') + '" data-par="' + x.cod + '"><span class="par-rank num">' + x.rank + '</span><span class="main"><span class="t">' + esc(x.nome) + '</span><span class="s">' + NOME_MAT[x.mat] + ' · caiu ' + x.total + '× em 3 provas · ≈' + x.esperado.toFixed(1).replace('.', ',') + ' por prova</span></span>'
+            + '<span class="tag ' + COR_NIVEL[st.nivel] + '">' + st.nivel + (st.pct != null ? ' · ' + st.pct + '%' : '') + '</span></button>';
+        }).join('') + '</div>'
+      + '<div style="margin:12px 0"><button class="btn sm" data-par="tudo">' + (paretoTudo ? 'Esconder os de baixa incidência' : 'Mostrar também os de baixa incidência (' + (lista.length - pri.length) + ')') + '</button></div>'
+      + '<p class="s fonte-inc">Fonte: classificação, por assunto do edital, das 270 questões das provas VUNESP de Escrevente Técnico Judiciário do TJSP de 2018 (Interior), 2021 e 2025. "Caiu N×" é a contagem real nessas provas. "≈ por prova" é uma estimativa: a participação do assunto na matéria, aplicada ao número de questões da matéria na prova de 2025 (formato atual, 70 questões). Os assuntos fora da lista continuam no Cronograma.</p>';
+  }
+  function linhasPegadinha(html){
+    var d = document.createElement('div'); d.innerHTML = html || ''; var out = [];
+    d.querySelectorAll('p,li,div').forEach(function(e){ var t = (e.textContent || '').trim(); if(/^Pegadinha/i.test(t) && t.length < 400 && out.indexOf(t) < 0) out.push(t.replace(/^Pegadinha\s*:?\s*/i, '')); });
+    return out;
+  }
+  function detalhePareto(x, S, lista){
+    var st = statsAssunto(x, S), T = tarefasAssunto(x), feitos = st.P.t || {}, prox = proximaTarefa(x, st), map = (TJ.mapa && TJ.mapa.tecLinks) || {};
+    var metasOrd = x.metas.slice().sort(function(p, q){ return p.d.n - q.d.n; }), vistas = {}, unicas = [];
+    metasOrd.forEach(function(o){ if(!vistas[o.m.assunto]){ vistas[o.m.assunto] = 1; unicas.push(o); } });
+    var arts = []; [x.nome].concat(unicas.map(function(o){ return o.m.assunto; })).forEach(function(t){ (t.match(/arts?\.?\s*[\d.º°ºA-Z–\-, e]+/g) || []).forEach(function(a){ a = a.replace(/[,\s]+$/, ''); if(arts.indexOf(a) < 0) arts.push(a); }); });
+    var resumos = unicas.filter(function(o){ return RESUMOS[o.m.id]; });
+    var peg = []; resumos.forEach(function(o){ linhasPegadinha(RESUMOS[o.m.id]).forEach(function(l){ if(peg.indexOf(l) < 0) peg.push(l); }); });
+    var g = ((S.g || {})[x.cod]);
+    var leiMeta = unicas.filter(function(o){ return LEIMETAS[o.m.id]; })[0];
+    var tec = unicas.filter(function(o){ return o.m.tec; })[0], tecLinks = tec ? (tec.m.tec.links || [tec.m.tec]) : [];
+    var sec = function(t, h){ return h ? '<div class="par-sec"><h3>' + t + '</h3>' + h + '</div>' : ''; };
+    var lst = function(a){ return '<ul class="par-ul">' + a.map(function(i){ return '<li>' + i + '</li>'; }).join('') + '</ul>'; };
+    var timer = timerP && timerP.cod === x.cod ? timerP : null;
+    return '<a class="voltar" href="#/pareto" data-par="voltar">← Só o que mais cai</a>'
+      + '<div class="lhead"><div class="s">#' + x.rank + ' · ' + NOME_MAT[x.mat] + (x.prioritario ? ' · <b style="color:var(--brand)">prioritário</b>' : ' · baixa incidência') + '</div><h1>' + esc(x.nome) + '</h1>'
+      + '<div class="meta-h"><span class="tag brand">caiu ' + x.total + '× · 2018: ' + x.anos['2018'] + ' · 2021: ' + x.anos['2021'] + ' · 2025: ' + x.anos['2025'] + '</span><span class="tag">≈ ' + x.esperado.toFixed(1).replace('.', ',') + ' questões por prova</span></div></div>'
+      + '<div class="card agora-card"><div class="s">Agora · uma coisa de cada vez</div><div class="t big">' + esc(prox[1]) + '</div><div class="s">cerca de ' + prox[2] + ' minutos</div>'
+      + '<div class="acoes" style="margin-top:12px">' + (timer ? '<span class="timer num" id="parTimer">' + fmtTimer(timer) + '</span><button class="btn sm" data-par="pausar">' + (timer.rodando ? 'Pausar' : 'Continuar') + '</button>' : '<button class="btn sm" data-par="timer:' + prox[2] + '">Começar ' + prox[2] + ' min</button>')
+      + (prox[0] !== 'mais' ? '<button class="btn primary sm" data-partarefa="' + prox[0] + '">Feito</button>' : '') + '</div></div>'
+      + '<div class="grid g4 sec"><div class="card stat"><div class="lbl">Domínio</div><div class="val" style="font-size:20px">' + st.nivel + '</div></div><div class="card stat"><div class="lbl">Acertos</div><div class="val num">' + (st.pct != null ? st.pct + '%' : '–') + '</div><div class="sub num">' + st.a + ' certas · ' + st.e + ' erradas</div></div>'
+      + '<div class="card stat"><div class="lbl">Questões</div><div class="val num">' + st.t + '<small> / ' + st.rec + '</small></div><div class="sub">recomendadas, com 70%+</div></div><div class="card stat"><div class="lbl">Revisões</div><div class="val num">' + st.revs + '</div><div class="sub">pendentes</div></div></div>'
+      + '<div class="card sec par-det">'
+      + sec('O que estudar, na ordem', (function(){
+          var M0 = S.m || {}, base = unicas.filter(function(o){ return !/refor[cç]o|^Revis[aã]o/i.test(o.m.assunto); }), extra = unicas.length - base.length;
+          var item = function(o){ var ok = (M0[o.m.id] || {}).done; return (ok ? '<s>' : '') + esc(o.m.assunto) + (ok ? '</s>' : '') + ' <span class="s">· ' + dataBR(o.d.data) + (ok ? ' · feito' : '') + '</span>'; };
+          var pend = base.filter(function(o){ return !(M0[o.m.id] || {}).done; }), feitosB = base.filter(function(o){ return (M0[o.m.id] || {}).done; });
+          var prim = pend.slice(0, 3), resto = feitosB.concat(pend.slice(3));
+          return lst(prim.map(item)) + (resto.length ? '<details class="par-mais"><summary class="s">Ver todos (' + base.length + ')' + (extra ? ' · mais ' + extra + ' reforços e revisões no Cronograma' : '') + '</summary>' + lst(base.map(item)) + '</details>' : (extra ? '<div class="s" style="margin-top:6px">Mais ' + extra + ' reforços e revisões no Cronograma.</div>' : ''));
+        })())
+      + sec('Artigos para ler', (arts.length ? '<div>' + arts.map(esc).join(' · ') + '</div>' : '<div class="s">Assunto sem artigos específicos.</div>') + (leiMeta ? '<div style="margin-top:8px"><a class="btn sm" href="#/lei/' + leiMeta.m.id + '">Ler a lei seca</a></div>' : ''))
+      + sec('O que compreender e memorizar', resumos.length ? resumos.map(function(o){ return '<details class="par-res"><summary>Resumo · ' + esc(o.m.assunto) + '</summary><div class="resumo-txt">' + RESUMOS[o.m.id] + '</div></details>'; }).join('') : '<div class="s">Resumo ainda não disponível para este assunto.</div>')
+      + sec('Principais pegadinhas', peg.length ? lst(peg.map(function(p){ return mdSimples(p); })) : '')
+      + sec('Como a banca cobra', '<div>Caiu <b>' + x.total + ' vezes</b> nas 3 provas analisadas (' + x.anos['2018'] + ' em 2018, ' + x.anos['2021'] + ' em 2021, ' + x.anos['2025'] + ' em 2025).</div>'
+          + (g ? '<div class="guia"><div class="s">Gerado pelo tutor a partir do resumo e da lei. Confira na lei seca.</div>' + (g.cobra ? lst(g.cobra.map(mdSimples)) : '') + (g.memorizar ? '<div class="er-l" style="margin-top:8px">Para memorizar</div>' + lst(g.memorizar.map(mdSimples)) : '') + '</div>'
+              : '<div style="margin-top:8px"><button class="btn sm" data-par="guia">Gerar guia de como a VUNESP cobra (tutor grátis)</button></div>'))
+      + sec('Questões', '<div>Faça pelo menos <b>' + st.rec + ' questões</b>, até passar de 70% de acertos.</div>' + (tecLinks.length ? '<div class="acoes" style="margin-top:8px">' + tecLinks.map(function(l){ return '<a class="btn sm primary" href="' + esc(map[l.url] || l.url) + '" target="_blank" rel="noopener">TEC · ' + esc(l.nome.replace(/^\d+ - /, '')) + '</a>'; }).join('') + '</div><div class="s" style="margin-top:6px">Caderno completo da matéria no TEC. Dentro dele, filtre pelo assunto acima.</div>' : ''))
+      + sec('Checklist', '<div class="par-check">' + T.map(function(t){ return '<label class="chk"><input type="checkbox" data-partarefa="' + t[0] + '"' + (feitos[t[0]] ? ' checked' : '') + '> ' + esc(t[1]) + ' <span class="s">· ' + t[2] + ' min</span></label>'; }).join('') + '</div>')
+      + '</div>';
+  }
+  function fmtTimer(t){ var s = Math.max(0, Math.round(t.resta)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+  setInterval(function(){
+    if(!timerP || !timerP.rodando) return;
+    timerP.resta = (timerP.fim - Date.now()) / 1000;
+    var el = $('parTimer'); if(el) el.textContent = fmtTimer(timerP);
+    if(timerP.resta <= 0){ timerP.rodando = false; mostrarDica('Tempo! Marque como feito ou dê mais um pouco.'); if(rotaAtual() === 'pareto') reRender(); }
+  }, 1000);
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('[data-par],[data-parmat]'); if(!b) return;
+    if(b.hasAttribute('data-parmat')){ paretoMat = b.getAttribute('data-parmat'); reRender(); return; }
+    var a = b.getAttribute('data-par');
+    if(a === 'voltar'){ ev.preventDefault(); paretoSel = null; reRender(); return; }
+    if(a === 'tudo'){ paretoTudo = !paretoTudo; reRender(); return; }
+    if(a === 'agora'){ ev.preventDefault(); Promise.all([carregarInc(), carregarResumos()]).then(function(){ var x = oQueEstudarAgora(rankingPareto(), lerS()); paretoSel = x ? x.cod : null; if(location.hash !== '#/pareto') location.hash = '#/pareto'; else render(); window.scrollTo(0, 0); }); return; }
+    if(a.indexOf('timer:') === 0){ var min = +a.split(':')[1]; timerP = { cod: paretoSel, rodando: true, fim: Date.now() + min * 60000, resta: min * 60 }; reRender(); return; }
+    if(a === 'pausar'){ if(timerP.rodando){ timerP.rodando = false; timerP.resta = (timerP.fim - Date.now()) / 1000; } else { timerP.rodando = true; timerP.fim = Date.now() + timerP.resta * 1000; } reRender(); return; }
+    if(a === 'guia'){ gerarGuia(paretoSel, b); return; }
+    paretoSel = a; render(); window.scrollTo(0, 0);
+  });
+  function marcarTarefa(id, v){
+    var S = lerS(); S.p = S.p || {}; var P = S.p[paretoSel] = S.p[paretoSel] || {}; P.t = P.t || {};
+    P.t[id] = v; if(v) P.ultimo = new Date().toISOString(); salvar(S);
+    if(timerP && timerP.cod === paretoSel) timerP = null;
+    reRender();
+  }
+  document.addEventListener('click', function(ev){ var b = ev.target.closest && ev.target.closest('button[data-partarefa]'); if(!b) return; marcarTarefa(b.getAttribute('data-partarefa'), true); mostrarDica('Feito. Próximo passo pronto.'); });
+  document.addEventListener('change', function(ev){ var el = ev.target; if(!el.matches || !el.matches('input[data-partarefa]')) return; marcarTarefa(el.getAttribute('data-partarefa'), el.checked); });
+  function gerarGuia(cod, btn){
+    var lista = rankingPareto(), x = lista.filter(function(y){ return y.cod === cod; })[0]; if(!x) return;
+    btn.disabled = true; btn.textContent = 'Gerando…';
+    var txt = x.metas.map(function(o){ var h = RESUMOS[o.m.id]; if(!h) return ''; var d = document.createElement('div'); d.innerHTML = h; return d.textContent; }).join('\n').replace(/\s+\n/g, '\n').slice(0, 5000);
+    var ctx = 'Assunto do edital: ' + x.nome + ' (' + NOME_MAT[x.mat] + '). Caiu ' + x.total + ' vezes nas provas VUNESP de Escrevente TJSP 2018, 2021 e 2025.\nResumo do planner:\n' + txt;
+    var pedido = 'Com base SOMENTE no contexto, responda em JSON {"cobra": [até 4 frases curtas sobre como a VUNESP costuma cobrar este assunto], "memorizar": [até 5 pontos para memorizar]}. Sem inventar artigos ou números que não estejam no contexto.';
+    token().then(function(t){ return fetch('/api/tutor', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + t }, body: JSON.stringify({ contexto: ctx, mensagens: [{ role:'user', content: pedido }] }) }); })
+      .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw j; return j; }); })
+      .then(function(j){
+        var m = String(j.texto || '').match(/\{[\s\S]*\}/); var g = JSON.parse(m ? m[0] : '{}');
+        if(!g.cobra && !g.memorizar) throw {};
+        var S = lerS(); S.g = S.g || {}; S.g[cod] = { cobra: (g.cobra || []).slice(0, 4), memorizar: (g.memorizar || []).slice(0, 5), em: isoHoje() }; salvar(S); reRender();
+      })
+      .catch(function(e){ btn.disabled = false; btn.textContent = 'Gerar guia de como a VUNESP cobra (tutor grátis)'; mostrarDica(e && e.erro === 'limite' ? 'Limite grátis atingido por agora.' : 'Não consegui gerar agora. Tente de novo.'); });
+  }
+
   // salvar a partir das páginas novas (mesmo formato do planner)
   function salvar(S){
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){}
@@ -1133,7 +1296,7 @@
     return cabecalho(r) + '<div class="card empty">' + ic('relogio') + '<div class="t">Esta página chega na próxima etapa</div><div>Enquanto isso, os resultados continuam no Cronograma.</div>'
       + '<div style="margin-top:16px"><a class="btn" href="#/cronograma">Abrir o Cronograma</a></div></div>';
   }
-  var PAGINAS = { erros: paginaErros, leis: function(r){ if(!LEIS){ setTimeout(function(){ carregarLeis().then(function(){ if(rotaAtual() === 'leis') render(); }); }, 0); return cabecalho(r) + '<div class="card empty">Carregando…</div>'; } return conteudoLei(); }, podcasts: paginaPodcasts, redacoes: paginaRedacoes, simulados: paginaSimulados, hoje: paginaHoje, cronograma: paginaCronograma, revisoes: paginaRevisoes, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
+  var PAGINAS = { pareto: paginaPareto, erros: paginaErros, leis: function(r){ if(!LEIS){ setTimeout(function(){ carregarLeis().then(function(){ if(rotaAtual() === 'leis') render(); }); }, 0); return cabecalho(r) + '<div class="card empty">Carregando…</div>'; } return conteudoLei(); }, podcasts: paginaPodcasts, redacoes: paginaRedacoes, simulados: paginaSimulados, hoje: paginaHoje, cronograma: paginaCronograma, revisoes: paginaRevisoes, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
 
   // Cronograma: o planner atual dentro da nova estrutura, até ser reconstruído
   function paginaEstudo(v){
