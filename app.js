@@ -232,6 +232,7 @@
     var ch = $('cronH'); if(ch) ch.classList.toggle('hide', r !== 'estudo');
     if(r === 'estudo') return paginaEstudo(v);
     document.body.classList.remove('lei-escuro');
+    document.body.classList.toggle('pg-zero', r === 'zero');
     if(r === 'lei' || (r === 'leis' && (location.hash.split('/')[2] || ''))){
       if(LEIS && RESUMOS){ v.insertAdjacentHTML('beforeend', '<section>' + conteudoLei() + '</section>'); aplicarPrefLei(); if(location.hash !== ultimoHash) window.scrollTo(0, 0); }
       else paginaLei(v);
@@ -1411,17 +1412,17 @@
       var mats = d.final ? 'Revisão final: ' + d.final.map(function(mt){ return CURTO[mt]; }).join(', ') : d.metas.map(function(m){ return CURTO[m.mat] || m.materia; }).join(' · ');
       return '<button class="' + cls + '" data-zdia="' + d.n + '"><span class="num zd-d">' + dataBR(d.data) + '</span><span class="zd-m">' + esc(mats) + '</span><span class="num zd-f">' + f[0] + '/' + f[1] + '</span></button>';
     }).join('');
-    return '<div class="page-h"><h1>Do zero</h1><p>2 assuntos por dia, só o que mais cai, de 23/12 até a prova. O progresso daqui é separado: nada do plano antigo muda.</p></div>'
-      + '<div class="card resumo">' + anel(total ? Math.round(feitas * 100 / total) : 0)
-      + '<div class="rs-i"><div class="lbl">Plano novo</div><div class="v num">' + feitas + '<small> / ' + total + ' metas</small></div></div>'
-      + '<div class="rs-i"><div class="lbl">Acertos aqui</div><div class="v num">' + fmtPct(A, T) + '<small> em ' + T + '</small></div></div>'
-      + '<div class="rs-i"><div class="lbl">Prova</div><div class="v num">' + dias + '<small> dias' + (pend ? ' · ' + pend + ' atrasadas' : '') + '</small></div></div></div>'
+    return '<div class="zpage"><div class="zhero"><div class="zh-t"><span class="zh-k">Do zero</span><h1>Só o que mais cai, 2 assuntos por dia</h1><p>De 23/12 até a prova. O progresso daqui é separado do plano antigo.</p></div>'
+      + '<div class="zh-n">' + anel(total ? Math.round(feitas * 100 / total) : 0)
+      + '<div class="zh-i"><b class="num">' + feitas + '<small>/' + total + '</small></b><span>metas</span></div>'
+      + '<div class="zh-i"><b class="num">' + fmtPct(A, T) + '</b><span>acertos' + (T ? ' em ' + T : '') + '</span></div>'
+      + '<div class="zh-i"><b class="num">' + dias + '</b><span>dias' + (pend ? ' · ' + pend + ' atrasadas' : ' até a prova') + '</span></div></div></div>'
       + '<div class="card sec"><div class="card-h"><h2>' + titulo + '</h2><span class="s num">dia ' + sel.n + ' de ' + P.dias.length + ' · ' + fz[0] + ' de ' + fz[1] + ' concluídas</span></div>'
       + (sel !== hoje ? '<div class="acoes" style="margin-bottom:10px"><button class="btn sm" data-zdia="' + hoje.n + '">Voltar para hoje</button></div>' : '')
       + '<div class="mlist">' + itensDiaZero(sel, S, z, map, P) + '</div></div>'
       + '<div class="card sec"><div class="card-h"><h2>Revisões do plano novo</h2>' + (revs.length ? '<span class="s num">' + revs.length + ' pendentes</span>' : '') + '</div>' + revHtml + '</div>'
       + (P.fora.length ? '<details class="card sec par-mais"><summary><b>' + P.fora.length + ' assuntos que quase não caem ficaram de fora</b> <span class="s">· continuam no Cronograma</span></summary><ul class="par-ul">' + P.fora.map(function(a){ return '<li>' + esc(CURTO[a.mat]) + ': ' + esc(a.nome) + ' <span class="s">(caiu ' + a.total + '× em 3 provas)</span></li>'; }).join('') + '</ul></details>' : '')
-      + '<div class="card sec"><div class="card-h"><h2>Todos os dias</h2><span class="s">toque num dia para abrir</span></div><div class="zlista">' + lista + '</div></div>';
+      + '<div class="card sec"><div class="card-h"><h2>Todos os dias</h2><span class="s">toque num dia para abrir</span></div><div class="zlista">' + lista + '</div></div></div>';
   }
   document.addEventListener('click', function(ev){
     var b = ev.target.closest && ev.target.closest('[data-zdia]'); if(!b) return;
