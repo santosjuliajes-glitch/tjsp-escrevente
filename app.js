@@ -1316,34 +1316,48 @@
     if(zeroCache) return zeroCache;
     var todas = [], diaDe = {}, reds = [], sims = [];
     PLANO.forEach(function(d){ d.metas.forEach(function(m){ todas.push(m); diaDe[m.id] = d.n; }); if(d.redacao) reds.push(d.redacao); if(d.simulado) sims.push(d.simulado); });
-    var fila = function(f){ var q = {}; todas.filter(f).forEach(function(m){ (q[m.mat] = q[m.mat] || []).push(m); }); return q; };
-    var fases = [fila(function(m){ return m.nivel !== 'Baixa'; }), fila(function(m){ return m.nivel === 'Baixa'; })];
-    var resta = function(q){ return Object.keys(q).reduce(function(s, k){ return s + q[k].length; }, 0); };
-    var dias = [], data = ZERO_INICIO, n = 0, ri = 0, si = 0;
     var diasEstudo = 0; for(var x = ZERO_INICIO; x < ZERO_REVFINAL; x = addDias(x, 1)) diasEstudo++;
+    var vagas = diasEstudo * 2;
+    // escolhe as metas: vagas divididas entre os assuntos pelo peso real na prova (questões esperadas por prova)
+    var rank = rankingPareto(), escolhidas = {}, fora = [];
+    rank.forEach(function(a){ a.vz = 0; });
+    for(var v = 0; v < vagas; v++){
+      var melhor = null;
+      rank.forEach(function(a){ if(a.vz < a.metas.length && a.esperado > 0 && (!melhor || a.esperado / (a.vz + 1) > melhor.esperado / (melhor.vz + 1))) melhor = a; });
+      if(!melhor) break; melhor.vz++;
+    }
+    rank.forEach(function(a){
+      var k = a.metas.length, s = a.vz;
+      if(!s){ if(k) fora.push(a); return; }
+      for(var t = 0; t < s; t++) escolhidas[a.metas[Math.floor(t * k / s)].m.id] = 1;
+    });
+    var q = {}; todas.forEach(function(m){ if(escolhidas[m.id]) (q[m.mat] = q[m.mat] || []).push(m); });
+    var resta = function(){ return Object.keys(q).reduce(function(s2, k2){ return s2 + q[k2].length; }, 0); };
+    var totMat = {}, feitoMat = {}; Object.keys(q).forEach(function(mt){ totMat[mt] = q[mt].length; feitoMat[mt] = 0; });
+    var dias = [], data = ZERO_INICIO, n = 0, ri = 0, si = 0;
     while(data < ZERO_REVFINAL){
       n++; var dow = ZDOW[new Date(data + 'T12:00:00').getDay()], metas = [], usadas = {};
-      var porDia = Math.ceil((resta(fases[0]) + resta(fases[1])) / Math.max(1, diasEstudo - n + 1));
+      var porDia = Math.ceil(resta() / Math.max(1, diasEstudo - n + 1));
       for(var k = 0; k < porDia; k++){
-        var q = resta(fases[0]) ? fases[0] : fases[1];
-        var mats = Object.keys(q).filter(function(mt){ return q[mt].length; }).sort(function(a, b){ return (usadas[a] || 0) - (usadas[b] || 0) || q[b].length - q[a].length; });
+        var atraso = function(mt){ return totMat[mt] * n / diasEstudo - feitoMat[mt]; };
+        var mats = Object.keys(q).filter(function(mt){ return q[mt].length; }).sort(function(a, b){ return (usadas[a] || 0) - (usadas[b] || 0) || atraso(b) - atraso(a); });
         if(!mats.length) break;
-        usadas[mats[0]] = (usadas[mats[0]] || 0) + 1; metas.push(q[mats[0]].shift());
+        usadas[mats[0]] = (usadas[mats[0]] || 0) + 1; feitoMat[mats[0]]++; metas.push(q[mats[0]].shift());
       }
       var dia = { n:n, data:data, dow:dow, metas:metas };
-      if(dow === 'dom' && sims[si]) dia.simulado = sims[si++];
-      if((dow === 'ter' || dow === 'qui' || dow === 'sab') && reds[ri]) dia.redacao = reds[ri++];
+      if(dow === 'dom' && (n % 14) < 7 && sims[si]) dia.simulado = sims[si++];
+      if(dow === 'sab' && reds[ri]) dia.redacao = reds[ri++];
       dias.push(dia); data = addDias(data, 1);
     }
-    var mats = ['POR','DP','PP','PC','CO','AD','LI','MA','RL','IN','AT'], j = 0;
+    var mats2 = ['POR','DP','PP','PC','CO','AD','LI','MA','RL','IN','AT'], j = 0;
     while(data <= ZERO_FIM){
       n++; var dw = ZDOW[new Date(data + 'T12:00:00').getDay()], rev = [];
-      for(var c = 0; c < 2 && j < mats.length; c++) rev.push(mats[j++]);
+      for(var c = 0; c < 2 && j < mats2.length; c++) rev.push(mats2[j++]);
       var df = { n:n, data:data, dow:dw, metas:[], final:rev };
       if(data === '2027-03-10') df.simuladoFinal = true;
       dias.push(df); data = addDias(data, 1);
     }
-    zeroCache = { dias:dias, diaDe:diaDe };
+    zeroCache = { dias:dias, diaDe:diaDe, fora:fora };
     return zeroCache;
   }
   function zDados(S){ var z = S.z = S.z || {}; z.inicio = z.inicio || ZERO_INICIO; ['m','v','r','s','f'].forEach(function(k){ z[k] = z[k] || {}; }); return z; }
@@ -1382,6 +1396,7 @@
   }
   function feitoZero(d, z){ var t = 0, f = 0; d.metas.forEach(function(m){ t++; if((z.m[m.id] || {}).done) f++; }); (d.final || []).forEach(function(mt){ t++; if(z.f['rf_' + mt]) f++; }); return [f, t]; }
   function paginaZero(r){
+    if(!INC){ carregarInc().then(function(){ if(rotaAtual() === 'zero') render(); }); return cabecalho(r) + '<div class="card empty">Carregando…</div>'; }
     var S = lerS(), z = zDados(S), P = planoZero(), h = isoHoje(), map = (TJ.mapa && TJ.mapa.tecLinks) || {};
     var ids = {}, total = 0, feitas = 0, pend = 0, A = 0, T = 0;
     P.dias.forEach(function(d){ d.metas.forEach(function(m){ ids[m.id] = m; total++; var st = z.m[m.id] || {}; if(st.done) feitas++; else if(d.data < h) pend++; A += +st.a || 0; T += (+st.a || 0) + (+st.e || 0) + (+st.b || 0); }); });
@@ -1396,7 +1411,7 @@
       var mats = d.final ? 'Revisão final: ' + d.final.map(function(mt){ return CURTO[mt]; }).join(', ') : d.metas.map(function(m){ return CURTO[m.mat] || m.materia; }).join(' · ');
       return '<button class="' + cls + '" data-zdia="' + d.n + '"><span class="num zd-d">' + dataBR(d.data) + '</span><span class="zd-m">' + esc(mats) + '</span><span class="num zd-f">' + f[0] + '/' + f[1] + '</span></button>';
     }).join('');
-    return '<div class="page-h"><h1>Do zero</h1><p>Plano novo de 23/12 até a prova, com o que mais cai primeiro. O progresso daqui é separado: nada do plano antigo muda.</p></div>'
+    return '<div class="page-h"><h1>Do zero</h1><p>2 assuntos por dia, só o que mais cai, de 23/12 até a prova. O progresso daqui é separado: nada do plano antigo muda.</p></div>'
       + '<div class="card resumo">' + anel(total ? Math.round(feitas * 100 / total) : 0)
       + '<div class="rs-i"><div class="lbl">Plano novo</div><div class="v num">' + feitas + '<small> / ' + total + ' metas</small></div></div>'
       + '<div class="rs-i"><div class="lbl">Acertos aqui</div><div class="v num">' + fmtPct(A, T) + '<small> em ' + T + '</small></div></div>'
@@ -1405,6 +1420,7 @@
       + (sel !== hoje ? '<div class="acoes" style="margin-bottom:10px"><button class="btn sm" data-zdia="' + hoje.n + '">Voltar para hoje</button></div>' : '')
       + '<div class="mlist">' + itensDiaZero(sel, S, z, map, P) + '</div></div>'
       + '<div class="card sec"><div class="card-h"><h2>Revisões do plano novo</h2>' + (revs.length ? '<span class="s num">' + revs.length + ' pendentes</span>' : '') + '</div>' + revHtml + '</div>'
+      + (P.fora.length ? '<details class="card sec par-mais"><summary><b>' + P.fora.length + ' assuntos que quase não caem ficaram de fora</b> <span class="s">· continuam no Cronograma</span></summary><ul class="par-ul">' + P.fora.map(function(a){ return '<li>' + esc(CURTO[a.mat]) + ': ' + esc(a.nome) + ' <span class="s">(caiu ' + a.total + '× em 3 provas)</span></li>'; }).join('') + '</ul></details>' : '')
       + '<div class="card sec"><div class="card-h"><h2>Todos os dias</h2><span class="s">toque num dia para abrir</span></div><div class="zlista">' + lista + '</div></div>';
   }
   document.addEventListener('click', function(ev){
