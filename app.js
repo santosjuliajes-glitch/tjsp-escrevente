@@ -157,6 +157,7 @@
   // ---------- ícones (Lucide) ----------
   var IC = {
     hoje:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    zero:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M12 8v4l3 2"/>',
     pareto:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
     cronograma:'<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
     desempenho:'<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
@@ -178,6 +179,7 @@
 
   var ROTAS = [
     ['hoje','Hoje','Metas do dia e andamento do plano'],
+    ['zero','Do zero','Plano novo a partir de 23/12'],
     ['pareto','Só o que mais cai','Estudo estratégico 80/20'],
     ['cronograma','Cronograma','Plano completo, dia a dia, até a prova'],
     ['desempenho','Desempenho','Acertos por matéria e evolução'],
@@ -192,7 +194,7 @@
   ];
   var OCULTAS = [['estudo','Material de estudo','Resumo, lei e anotações do dia'],['lei','Lei seca','']];
   function infoRota(r){ return ROTAS.concat(OCULTAS).filter(function(z){ return z[0] === r; })[0]; }
-  var NAV_CEL = ['hoje','cronograma','desempenho','materiais'];
+  var NAV_CEL = ['hoje','zero','cronograma','desempenho'];
   var PROVA = new Date(2027, 2, 14);
   var ultimoHash = null, ultimaRota = null, PLANO = null, CAD = null, cronFrame = null;
 
@@ -207,7 +209,7 @@
   function montarNav(){
     $('navSide').innerHTML = ROTAS.map(function(r){ return navItem(r[0], 'nav-i'); }).join('');
     $('navBottom').innerHTML = NAV_CEL.map(function(r){ return navItem(r, ''); }).join('') + '<a href="#" id="bMais" data-r="mais">' + ic('mais') + '<span>Mais</span></a>';
-    $('sheet').innerHTML = '<div class="grip"></div>' + ['pareto','erros','leis','podcasts','revisoes','redacoes','simulados','conta'].map(function(r){ return navItem(r, 'nav-i'); }).join('');
+    $('sheet').innerHTML = '<div class="grip"></div>' + ['pareto','erros','leis','podcasts','materiais','revisoes','redacoes','simulados','conta'].map(function(r){ return navItem(r, 'nav-i'); }).join('');
     $('bMais').onclick = function(ev){ ev.preventDefault(); abrirSheet(true); };
     $('sheetBg').onclick = function(){ abrirSheet(false); };
     $('sheet').onclick = function(ev){ if(ev.target.closest('a')) abrirSheet(false); };
@@ -292,7 +294,7 @@
   // registros de questões: vários por dia, nada se perde (S.m[id].log)
   function fmtPct(a, t){ return t ? Math.round(a * 100 / t) + '%' : '–'; }
   function blocoQuestoes(id, st){
-    var Hh = ((lerS().h || {})[id]) || [];
+    var Hh = id.indexOf('z:') === 0 ? [] : (((lerS().h || {})[id]) || []);
     var log = st.log || (Hh.length ? Hh.map(function(r){ return { t: r.d ? r.d + 'T12:00:00' : null, a: +r.c || 0, e: Math.max(0, (+r.f || 0) - (+r.c || 0)), b: 0, antigo: 1 }; }) : ((st.a || st.e || st.b) ? [{ t:null, a:+st.a || 0, e:+st.e || 0, b:+st.b || 0 }] : []));
     var a = +st.a || 0, e = +st.e || 0, b = +st.b || 0, t = a + e + b;
     var hoje = isoHoje(), ah = 0, th = 0;
@@ -315,12 +317,15 @@
       var id = b.getAttribute('data-qreg'), box = b.closest('.qreg'), v = {};
       ['a','e','b'].forEach(function(k){ v[k] = Math.max(0, parseInt(box.querySelector('[data-qf="' + k + '"]').value, 10) || 0); });
       if(!(v.a + v.e + v.b)){ mostrarDica('Preencha quantas acertou e errou.'); return; }
-      var o = S.m[id] = S.m[id] || {};
+      var Mx = S.m; if(id.indexOf('z:') === 0){ Mx = zDados(S).m; id = id.slice(2); }
+      var o = Mx[id] = Mx[id] || {};
+      if(!o.log && Mx !== S.m) o.log = [];
       if(!o.log){ var Hh2 = ((S.h || {})[id]) || []; o.log = Hh2.length ? Hh2.map(function(r){ return { t: r.d ? r.d + 'T12:00:00' : null, a: +r.c || 0, e: Math.max(0, (+r.f || 0) - (+r.c || 0)), b: 0 }; }) : ((o.a || o.e || o.b) ? [{ t:null, a:+o.a || 0, e:+o.e || 0, b:+o.b || 0 }] : []); }
       o.log.push({ t: new Date().toISOString(), a: v.a, e: v.e, b: v.b });
       somarLog(o); salvar(S); mostrarDica('Registrado: ' + v.a + ' certas, ' + v.e + ' erradas.');
     } else {
-      var p = b.getAttribute('data-qdel').split(':'), o2 = S.m[p[0]];
+      var p = b.getAttribute('data-qdel').split(':'), Mq = S.m; if(p[0] === 'z'){ Mq = zDados(S).m; p = p.slice(1); }
+      var o2 = Mq[p[0]];
       if(!o2) return;
       if(!o2.log) o2.log = (o2.a || o2.e || o2.b) ? [{ t:null, a:+o2.a || 0, e:+o2.e || 0, b:+o2.b || 0 }] : [];
       if(b.getAttribute('data-ok') !== '1'){ b.setAttribute('data-ok', '1'); b.textContent = 'apagar?'; b.classList.add('conf'); setTimeout(function(){ if(b.isConnected){ b.removeAttribute('data-ok'); b.textContent = '×'; b.classList.remove('conf'); } }, 3000); return; }
@@ -1303,7 +1308,143 @@
     return cabecalho(r) + '<div class="card empty">' + ic('relogio') + '<div class="t">Esta página chega na próxima etapa</div><div>Enquanto isso, os resultados continuam no Cronograma.</div>'
       + '<div style="margin-top:16px"><a class="btn" href="#/cronograma">Abrir o Cronograma</a></div></div>';
   }
-  var PAGINAS = { pareto: paginaPareto, erros: paginaErros, leis: function(r){ if(!LEIS){ setTimeout(function(){ carregarLeis().then(function(){ if(rotaAtual() === 'leis') render(); }); }, 0); return cabecalho(r) + '<div class="card empty">Carregando…</div>'; } return conteudoLei(); }, podcasts: paginaPodcasts, redacoes: paginaRedacoes, simulados: paginaSimulados, hoje: paginaHoje, cronograma: paginaCronograma, revisoes: paginaRevisoes, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
+  // ---------- Do zero: plano novo a partir de 23/12, progresso separado em S.z ----------
+  var ZERO_INICIO = '2026-12-23', ZERO_FIM = '2027-03-13', ZERO_REVFINAL = '2027-03-08', zeroCache = null, zeroDiaSel = null;
+  var ZDOW = ['dom','seg','ter','qua','qui','sex','sab'];
+  function addDias(iso, n){ var d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return isoData(d); }
+  function planoZero(){
+    if(zeroCache) return zeroCache;
+    var todas = [], diaDe = {}, reds = [], sims = [];
+    PLANO.forEach(function(d){ d.metas.forEach(function(m){ todas.push(m); diaDe[m.id] = d.n; }); if(d.redacao) reds.push(d.redacao); if(d.simulado) sims.push(d.simulado); });
+    var fila = function(f){ var q = {}; todas.filter(f).forEach(function(m){ (q[m.mat] = q[m.mat] || []).push(m); }); return q; };
+    var fases = [fila(function(m){ return m.nivel !== 'Baixa'; }), fila(function(m){ return m.nivel === 'Baixa'; })];
+    var resta = function(q){ return Object.keys(q).reduce(function(s, k){ return s + q[k].length; }, 0); };
+    var dias = [], data = ZERO_INICIO, n = 0, ri = 0, si = 0;
+    var diasEstudo = 0; for(var x = ZERO_INICIO; x < ZERO_REVFINAL; x = addDias(x, 1)) diasEstudo++;
+    while(data < ZERO_REVFINAL){
+      n++; var dow = ZDOW[new Date(data + 'T12:00:00').getDay()], metas = [], usadas = {};
+      var porDia = Math.ceil((resta(fases[0]) + resta(fases[1])) / Math.max(1, diasEstudo - n + 1));
+      for(var k = 0; k < porDia; k++){
+        var q = resta(fases[0]) ? fases[0] : fases[1];
+        var mats = Object.keys(q).filter(function(mt){ return q[mt].length; }).sort(function(a, b){ return (usadas[a] || 0) - (usadas[b] || 0) || q[b].length - q[a].length; });
+        if(!mats.length) break;
+        usadas[mats[0]] = (usadas[mats[0]] || 0) + 1; metas.push(q[mats[0]].shift());
+      }
+      var dia = { n:n, data:data, dow:dow, metas:metas };
+      if(dow === 'dom' && sims[si]) dia.simulado = sims[si++];
+      if((dow === 'ter' || dow === 'qui' || dow === 'sab') && reds[ri]) dia.redacao = reds[ri++];
+      dias.push(dia); data = addDias(data, 1);
+    }
+    var mats = ['POR','DP','PP','PC','CO','AD','LI','MA','RL','IN','AT'], j = 0;
+    while(data <= ZERO_FIM){
+      n++; var dw = ZDOW[new Date(data + 'T12:00:00').getDay()], rev = [];
+      for(var c = 0; c < 2 && j < mats.length; c++) rev.push(mats[j++]);
+      var df = { n:n, data:data, dow:dw, metas:[], final:rev };
+      if(data === '2027-03-10') df.simuladoFinal = true;
+      dias.push(df); data = addDias(data, 1);
+    }
+    zeroCache = { dias:dias, diaDe:diaDe };
+    return zeroCache;
+  }
+  function zDados(S){ var z = S.z = S.z || {}; z.inicio = z.inicio || ZERO_INICIO; ['m','v','r','s','f'].forEach(function(k){ z[k] = z[k] || {}; }); return z; }
+  function revisoesZero(z, limite, ids){
+    var out = [];
+    Object.keys(z.m).forEach(function(id){
+      var st = z.m[id]; if(!st.done || !st.at || !ids[id]) return;
+      [[1,'24 horas'],[7,'7 dias'],[15,'15 dias'],[30,'30 dias']].forEach(function(x){
+        var w = addDias(st.at, x[0]), key = id + '_' + x[0];
+        if(!z.v[key] && w <= limite) out.push({ key:key, quando:w, l:x[1], m:ids[id] });
+      });
+    });
+    return out.sort(function(a, b){ return a.quando < b.quando ? -1 : 1; });
+  }
+  function antesDe(S, id){ var st = (S.m || {})[id] || {}, a = +st.a || 0, t = a + (+st.e || 0) + (+st.b || 0); return t ? 'antes: ' + Math.round(a * 100 / t) + '% em ' + t : ''; }
+  function metaRowZero(m, S, z, map, P){
+    var st = z.m[m.id] || {}, links = m.tec ? (m.tec.links || [m.tec]) : [];
+    var a = +st.a || 0, t = a + (+st.e || 0) + (+st.b || 0), ant = antesDe(S, m.id);
+    var info = esc(m.materia) + (t ? ' · ' + Math.round(a * 100 / t) + '% em ' + t + ' questões' : '') + (m.nivel === 'Alta' ? ' · <span class="alta">cai muito</span>' : '') + (ant ? ' · <span class="s">' + ant + '</span>' : '');
+    var tec = links.map(function(l, i){ return '<a class="btn sm' + (i ? '' : ' primary') + '" href="' + esc(map[l.url] || l.url) + '" target="_blank" rel="noopener">' + (links.length > 1 ? esc(l.nome.replace(/^\d+ - /, '').replace(/\(VUNESP\) - /, '')) : 'Resolver no TEC') + '</a>'; }).join('');
+    return '<details class="mrow' + (st.done ? ' done' : '') + '" id="mz_' + m.id + '"><summary>'
+      + '<label class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-z="m" data-id="' + m.id + '"' + (st.done ? ' checked' : '') + ' aria-label="Meta concluída"></label>'
+      + '<div class="main"><div class="t">' + esc(m.assunto) + '</div><div class="s">' + info + '</div></div><span class="seta" aria-hidden="true"></span></summary>'
+      + '<div class="mbody"><div class="acoes">' + tec + (LEIMETAS[m.id] ? '<a class="btn sm" href="#/lei/' + m.id + '">Ler a lei seca</a>' : '') + '<a class="btn sm" href="#/estudo/' + P.diaDe[m.id] + '">Resumo e anotações</a><button class="btn sm" data-falar="' + m.id + '">Ouvir resumo</button></div>'
+      + audiosMeta(m.id)
+      + blocoQuestoes('z:' + m.id, st) + '</div></details>';
+  }
+  function itensDiaZero(d, S, z, map, P){
+    var h = d.metas.map(function(m){ return metaRowZero(m, S, z, map, P); }).join('');
+    if(d.final) h += d.final.map(function(mt){ var k = 'rf_' + mt, ok = z.f[k];
+      return '<div class="xrow"><label class="chk"><input type="checkbox" data-z="f" data-id="' + k + '"' + (ok ? ' checked' : '') + ' aria-label="Revisão feita"></label><div class="main"><div class="t">Revisão final: ' + esc(CURTO[mt]) + '</div><div class="s">Releia a lei seca e os resumos dos assuntos que mais caem e faça 20 questões</div></div><a class="btn sm" href="#/pareto" data-parmat="' + mt + '">Ver assuntos</a></div>'; }).join('');
+    if(d.simuladoFinal) h += '<div class="xrow"><label class="chk"><input type="checkbox" data-z="s" data-id="final"' + (z.s.final ? ' checked' : '') + ' aria-label="Simulado feito"></label><div class="main"><div class="t">Simulado completo</div><div class="s">70 questões e redação, no horário da prova</div></div><a class="btn sm" href="#/simulados">Lançar nota</a></div>';
+    if(d.redacao) h += '<div class="xrow"><label class="chk"><input type="checkbox" data-z="r" data-id="' + d.redacao.id + '"' + (z.r[d.redacao.id] ? ' checked' : '') + ' aria-label="Redação feita"></label><div class="main"><div class="t">Redação: ' + esc(d.redacao.tema) + '</div><div class="s">Escreva a redação completa, de 20 a 30 linhas</div></div><a class="btn sm" href="#/redacoes">Notas</a></div>';
+    if(d.simulado) h += '<div class="xrow"><label class="chk"><input type="checkbox" data-z="s" data-id="' + d.simulado.id + '"' + (z.s[d.simulado.id] ? ' checked' : '') + ' aria-label="Simulado feito"></label><div class="main"><div class="t">Simulado</div><div class="s">' + esc(d.simulado.tipo) + '</div></div><a class="btn sm" href="#/simulados">Lançar nota</a></div>';
+    return h;
+  }
+  function feitoZero(d, z){ var t = 0, f = 0; d.metas.forEach(function(m){ t++; if((z.m[m.id] || {}).done) f++; }); (d.final || []).forEach(function(mt){ t++; if(z.f['rf_' + mt]) f++; }); return [f, t]; }
+  function paginaZero(r){
+    var S = lerS(), z = zDados(S), P = planoZero(), h = isoHoje(), map = (TJ.mapa && TJ.mapa.tecLinks) || {};
+    var ids = {}, total = 0, feitas = 0, pend = 0, A = 0, T = 0;
+    P.dias.forEach(function(d){ d.metas.forEach(function(m){ ids[m.id] = m; total++; var st = z.m[m.id] || {}; if(st.done) feitas++; else if(d.data < h) pend++; A += +st.a || 0; T += (+st.a || 0) + (+st.e || 0) + (+st.b || 0); }); });
+    var hoje = P.dias.filter(function(d){ return d.data >= h; })[0] || P.dias[P.dias.length - 1];
+    var sel = P.dias.filter(function(d){ return d.n === zeroDiaSel; })[0] || hoje;
+    var fz = feitoZero(sel, z), dias = Math.max(0, Math.ceil((PROVA - new Date(new Date().toDateString())) / 864e5));
+    var revs = revisoesZero(z, h, ids);
+    var revHtml = revs.length ? revs.slice(0, 6).map(function(x){ return '<div class="xrow"><label class="chk"><input type="checkbox" data-z="v" data-id="' + x.key + '" aria-label="Revisão feita"></label><div class="main"><div class="t">' + esc(x.m.assunto) + '</div><div class="s">' + esc(x.m.materia) + ' · ' + x.l + (x.quando < h ? ' · atrasada' : '') + '</div></div></div>'; }).join('') + (revs.length > 6 ? '<div class="s more">Mais ' + (revs.length - 6) + ' revisões pendentes</div>' : '') : '<div class="s">Nenhuma revisão para hoje. Elas aparecem 1, 7, 15 e 30 dias depois de cada meta concluída.</div>';
+    var titulo = sel.data === h ? 'Hoje' : (DOW[sel.dow] || '') + ', ' + dataBR(sel.data);
+    var lista = P.dias.map(function(d){
+      var f = feitoZero(d, z), atras = d.data < h && f[0] < f[1], cls = 'zd' + (d === sel ? ' on' : '') + (f[1] && f[0] === f[1] ? ' ok' : '') + (atras ? ' atras' : '');
+      var mats = d.final ? 'Revisão final: ' + d.final.map(function(mt){ return CURTO[mt]; }).join(', ') : d.metas.map(function(m){ return CURTO[m.mat] || m.materia; }).join(' · ');
+      return '<button class="' + cls + '" data-zdia="' + d.n + '"><span class="num zd-d">' + dataBR(d.data) + '</span><span class="zd-m">' + esc(mats) + '</span><span class="num zd-f">' + f[0] + '/' + f[1] + '</span></button>';
+    }).join('');
+    return '<div class="page-h"><h1>Do zero</h1><p>Plano novo de 23/12 até a prova, com o que mais cai primeiro. O progresso daqui é separado: nada do plano antigo muda.</p></div>'
+      + '<div class="card resumo">' + anel(total ? Math.round(feitas * 100 / total) : 0)
+      + '<div class="rs-i"><div class="lbl">Plano novo</div><div class="v num">' + feitas + '<small> / ' + total + ' metas</small></div></div>'
+      + '<div class="rs-i"><div class="lbl">Acertos aqui</div><div class="v num">' + fmtPct(A, T) + '<small> em ' + T + '</small></div></div>'
+      + '<div class="rs-i"><div class="lbl">Prova</div><div class="v num">' + dias + '<small> dias' + (pend ? ' · ' + pend + ' atrasadas' : '') + '</small></div></div></div>'
+      + '<div class="card sec"><div class="card-h"><h2>' + titulo + '</h2><span class="s num">dia ' + sel.n + ' de ' + P.dias.length + ' · ' + fz[0] + ' de ' + fz[1] + ' concluídas</span></div>'
+      + (sel !== hoje ? '<div class="acoes" style="margin-bottom:10px"><button class="btn sm" data-zdia="' + hoje.n + '">Voltar para hoje</button></div>' : '')
+      + '<div class="mlist">' + itensDiaZero(sel, S, z, map, P) + '</div></div>'
+      + '<div class="card sec"><div class="card-h"><h2>Revisões do plano novo</h2>' + (revs.length ? '<span class="s num">' + revs.length + ' pendentes</span>' : '') + '</div>' + revHtml + '</div>'
+      + '<div class="card sec"><div class="card-h"><h2>Todos os dias</h2><span class="s">toque num dia para abrir</span></div><div class="zlista">' + lista + '</div></div>';
+  }
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('[data-zdia]'); if(!b) return;
+    zeroDiaSel = +b.getAttribute('data-zdia'); render(); var v = $('view'); if(v) window.scrollTo(0, v.querySelector('.card.sec').offsetTop - 70);
+  });
+  document.addEventListener('change', function(ev){
+    var el = ev.target; if(!el.dataset || !el.dataset.z) return;
+    var S = lerS(), z = zDados(S), k = el.dataset.z, id = el.dataset.id;
+    if(k === 'm'){ var o = z.m[id] = z.m[id] || {}; o.done = el.checked; o.at = el.checked ? isoHoje() : undefined; }
+    else z[k][id] = el.checked;
+    salvar(S); reRender();
+  });
+  // resumo em áudio: voz do próprio aparelho, grátis
+  var falando = null;
+  function textoResumo(id){ var h = (RESUMOS || {})[id] || ''; var d = document.createElement('div'); d.innerHTML = h.replace(/<\/(p|li|h\d|div)>/g, '.</$1> '); return (d.textContent || '').replace(/\.\s*\./g, '.').replace(/\s+/g, ' ').trim(); }
+  function pararFala(){ try { speechSynthesis.cancel(); } catch(_){} if(falando){ falando.textContent = 'Ouvir resumo'; falando.classList.remove('primary'); } falando = null; }
+  document.addEventListener('click', function(ev){
+    var b = ev.target.closest && ev.target.closest('[data-falar]'); if(!b) return;
+    ev.preventDefault();
+    if(!('speechSynthesis' in window)){ mostrarDica('Este aparelho não lê textos em voz alta.'); return; }
+    if(falando === b){ pararFala(); return; }
+    pararFala();
+    var id = b.getAttribute('data-falar');
+    carregarResumos().then(function(){
+      var txt = textoResumo(id);
+      if(!txt){ mostrarDica('Resumo ainda não disponível para este tópico.'); return; }
+      var vozes = speechSynthesis.getVoices().filter(function(v){ return /^pt(-|_)BR/i.test(v.lang); });
+      var partes = txt.match(/[^.!?;]+[.!?;]*/g) || [txt];
+      falando = b; b.textContent = 'Parar'; b.classList.add('primary');
+      partes.forEach(function(p, i){
+        var u = new SpeechSynthesisUtterance(p.trim()); u.lang = 'pt-BR'; u.rate = 1.1; if(vozes[0]) u.voice = vozes[0];
+        if(i === partes.length - 1) u.onend = function(){ if(falando === b) pararFala(); };
+        speechSynthesis.speak(u);
+      });
+    }).catch(function(){ mostrarDica('Não consegui carregar o resumo.'); });
+  });
+  window.addEventListener('hashchange', pararFala);
+
+  var PAGINAS = { zero: paginaZero, pareto: paginaPareto, erros: paginaErros, leis: function(r){ if(!LEIS){ setTimeout(function(){ carregarLeis().then(function(){ if(rotaAtual() === 'leis') render(); }); }, 0); return cabecalho(r) + '<div class="card empty">Carregando…</div>'; } return conteudoLei(); }, podcasts: paginaPodcasts, redacoes: paginaRedacoes, simulados: paginaSimulados, hoje: paginaHoje, cronograma: paginaCronograma, revisoes: paginaRevisoes, desempenho: paginaDesempenho, materiais: paginaMateriais, conta: paginaConta };
 
   // Cronograma: o planner atual dentro da nova estrutura, até ser reconstruído
   function paginaEstudo(v){
